@@ -10,13 +10,15 @@
 /**
  * enum mtk_mdp_comp_type - the MDP component
  * @MTK_MDP_RDMA:	Read DMA
- * @MTK_MDP_RSZ:	Riszer
+ * @MTK_MDP_RSZ:	Resizer
+ * @MTK_MDP_TDSHP:	2D sharpness
  * @MTK_MDP_WDMA:	Write DMA
  * @MTK_MDP_WROT:	Write DMA with rotation
  */
 enum mtk_mdp_comp_type {
 	MTK_MDP_RDMA,
 	MTK_MDP_RSZ,
+	MTK_MDP_TDSHP,
 	MTK_MDP_WDMA,
 	MTK_MDP_WROT,
 };
