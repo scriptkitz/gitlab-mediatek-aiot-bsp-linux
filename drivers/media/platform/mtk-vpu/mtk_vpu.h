@@ -9,6 +9,8 @@
 
 #include <linux/platform_device.h>
 
+void vcu_get_task(struct task_struct **task, struct files_struct **f);
+
 /**
  * DOC: VPU
  *
