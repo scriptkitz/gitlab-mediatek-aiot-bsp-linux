@@ -60,3 +60,10 @@ config PHY_MTK_DPHY
     help
 	  Enable this to support the MIPI CSI D-PHY receiver.
 	  The driver supports multiple CSI dphy ports simultaneously.
+
+config PHY_MTK_MIPI_DSI
+	tristate "MediaTek MIPI-DSI Driver"
+	depends on ARCH_MEDIATEK && OF
+	select GENERIC_PHY
+	help
+	  Support MIPI DSI for Mediatek SoCs.
