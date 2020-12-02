@@ -768,6 +768,7 @@ struct ufs_hba {
 	u16 ee_usr_mask;  /* Exception event mask for user (via debugfs) */
 	struct mutex ee_ctrl_mutex;
 	bool is_powered;
+	struct semaphore eh_sem;
 
 	/* Work Queues */
 	struct workqueue_struct *eh_wq;
