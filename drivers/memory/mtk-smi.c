@@ -8,11 +8,14 @@
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <linux/regmap.h>
+#include <linux/mfd/syscon.h>
 #include <soc/mediatek/smi.h>
 #include <dt-bindings/memory/mt2701-larb-port.h>
 #include <dt-bindings/memory/mtk-memory-port.h>
@@ -68,6 +71,16 @@
 /* mt8173 */
 #define MT8173_SMI_LARB_MMU_EN		0xf00
 
+#define SMI_LARB_SLP_CON		0x00c
+#define SLP_PROT_EN			BIT(0)
+#define SLP_PROT_RDY			BIT(16)
+
+/* mt8168 */
+#define MMSYS_HW_DCM_1ST_DIS_SET0	0x124
+#define MMSYS_HW_DCM_1ST_DIS_CLR0	0x128
+#define DCM_1ST_DIS0_SMI_COMM0		BIT(24)
+#define DCM_1ST_DIS0_SMI_COMM1		BIT(25)
+
 /* general */
 #define SMI_LARB_NONSEC_CON(id)		(0x380 + ((id) * 4))
 #define F_MMU_EN			BIT(0)
@@ -116,11 +129,14 @@ struct mtk_smi_common_plat {
 	u32			bus_sel; /* Balance some larbs to enter mmu0 or mmu1 */
 
 	const struct mtk_smi_reg_pair	*init;
+	bool support_dcm;
+	void (*smi_comm_dcm_ctrl)(struct regmap *mmcfg_regmap, bool dis);
 };
 
 struct mtk_smi_larb_gen {
 	int port_in_larb[MTK_LARB_NR_MAX + 1];
 	void (*config_port)(struct device *dev);
+	void (*larb_sleep_ctrl)(struct device *dev, bool toslp);
 	unsigned int			larb_direct_to_common_mask;
 	unsigned int			flags_general;
 	const u8			(*ostd)[SMI_LARB_PORT_NR_MAX];
@@ -137,6 +153,7 @@ struct mtk_smi {
 	};
 	struct device			*smi_common_dev; /* for sub common */
 	const struct mtk_smi_common_plat *plat;
+	struct regmap			*mmsyscfg_regmap;
 };
 
 struct mtk_smi_larb { /* larb: local arbiter */
@@ -224,6 +241,33 @@ static void mtk_smi_larb_config_port_gen1(struct device *dev)
 }
 
 static void mtk_smi_larb_config_port_mt8167(struct device *dev)
+{
+	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
+
+	writel(*larb->mmu, larb->base + MT8167_SMI_LARB_MMU_EN);
+}
+
+static void mtk_smi_larb_sleep_ctrl_mt8168(struct device *dev, bool toslp)
+{
+	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
+	void __iomem *base = larb->base;
+	u32 tmp;
+
+	/* larb4 should be use a general way. */
+	if (larb->larbid == 4)
+		return;
+
+	if (toslp) {
+		writel_relaxed(SLP_PROT_EN, base + SMI_LARB_SLP_CON);
+		if (readl_poll_timeout_atomic(base + SMI_LARB_SLP_CON,
+				tmp, !!(tmp & SLP_PROT_RDY), 10, 10000))
+			dev_warn(dev, "larb sleep con not ready(%d)\n", tmp);
+	} else
+		writel_relaxed(0, base + SMI_LARB_SLP_CON);
+}
+
+static void
+mtk_smi_larb_unbind(struct device *dev, struct device *master, void *data)
 {
 	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
 
@@ -359,6 +403,11 @@ static const struct mtk_smi_larb_gen mtk_smi_larb_mt8195 = {
 	.ostd		            = mtk_smi_larb_mt8195_ostd,
 };
 
+static const struct mtk_smi_larb_gen mtk_smi_larb_mt8365 = {
+	.config_port = mtk_smi_larb_config_port_gen2_general,
+	.larb_sleep_ctrl = mtk_smi_larb_sleep_ctrl_mt8168,
+};
+
 static const struct of_device_id mtk_smi_larb_of_ids[] = {
 	{.compatible = "mediatek,mt2701-smi-larb", .data = &mtk_smi_larb_mt2701},
 	{.compatible = "mediatek,mt2712-smi-larb", .data = &mtk_smi_larb_mt2712},
@@ -368,6 +417,7 @@ static const struct of_device_id mtk_smi_larb_of_ids[] = {
 	{.compatible = "mediatek,mt8183-smi-larb", .data = &mtk_smi_larb_mt8183},
 	{.compatible = "mediatek,mt8192-smi-larb", .data = &mtk_smi_larb_mt8192},
 	{.compatible = "mediatek,mt8195-smi-larb", .data = &mtk_smi_larb_mt8195},
+	{.compatible = "mediatek,mt8365-smi-larb", .data = &mtk_smi_larb_mt8365},
 	{}
 };
 
@@ -483,6 +533,9 @@ static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
 	if (ret < 0)
 		return ret;
 
+	if (larb_gen->larb_sleep_ctrl)
+		larb_gen->larb_sleep_ctrl(dev, false);
+
 	/* Configure the basic setting for this larb */
 	larb_gen->config_port(dev);
 
@@ -492,6 +545,10 @@ static int __maybe_unused mtk_smi_larb_resume(struct device *dev)
 static int __maybe_unused mtk_smi_larb_suspend(struct device *dev)
 {
 	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
+	const struct mtk_smi_larb_gen *larb_gen = larb->larb_gen;
+
+	if (larb_gen->larb_sleep_ctrl)
+		larb_gen->larb_sleep_ctrl(dev, true);
 
 	clk_bulk_disable_unprepare(larb->smi.clk_num, larb->smi.clks);
 	return 0;
@@ -512,6 +569,20 @@ static struct platform_driver mtk_smi_larb_driver = {
 		.pm             = &smi_larb_pm_ops,
 	}
 };
+
+static void mtk_smi_comm_dcm_ctrl_mt8168(struct regmap *mmcfg_regmap,
+					bool disable)
+{
+	if (disable) {
+		/* disable dcm for smi comm 0 & smi comm 1 */
+		regmap_write(mmcfg_regmap, MMSYS_HW_DCM_1ST_DIS_SET0,
+			(DCM_1ST_DIS0_SMI_COMM0 | DCM_1ST_DIS0_SMI_COMM1));
+	} else {
+		/* enable dcm for smi comm 0 & smi comm 1 */
+		regmap_write(mmcfg_regmap, MMSYS_HW_DCM_1ST_DIS_CLR0,
+			(DCM_1ST_DIS0_SMI_COMM0 | DCM_1ST_DIS0_SMI_COMM1));
+	}
+}
 
 static const struct mtk_smi_reg_pair mtk_smi_common_mt8195_init[SMI_COMMON_INIT_REGS_NR] = {
 	{SMI_L1LEN, 0xb},
@@ -571,6 +642,13 @@ static const struct mtk_smi_common_plat mtk_smi_sub_common_mt8195 = {
 	.has_gals = true,
 };
 
+static const struct mtk_smi_common_plat mtk_smi_common_mt8365 = {
+	.type = MTK_SMI_GEN2,
+	.support_dcm = true,
+	.has_gals = true,
+	.smi_comm_dcm_ctrl = mtk_smi_comm_dcm_ctrl_mt8168,
+};
+
 static const struct of_device_id mtk_smi_common_of_ids[] = {
 	{.compatible = "mediatek,mt2701-smi-common", .data = &mtk_smi_common_gen1},
 	{.compatible = "mediatek,mt2712-smi-common", .data = &mtk_smi_common_gen2},
@@ -582,6 +660,7 @@ static const struct of_device_id mtk_smi_common_of_ids[] = {
 	{.compatible = "mediatek,mt8195-smi-common-vdo", .data = &mtk_smi_common_mt8195_vdo},
 	{.compatible = "mediatek,mt8195-smi-common-vpp", .data = &mtk_smi_common_mt8195_vpp},
 	{.compatible = "mediatek,mt8195-smi-sub-common", .data = &mtk_smi_sub_common_mt8195},
+	{.compatible = "mediatek,mt8365-smi-common",.data = &mtk_smi_common_mt8365,},
 	{}
 };
 
@@ -639,6 +718,20 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 	}
 
 	pm_runtime_enable(dev);
+
+	if (common->plat->support_dcm) {
+		struct device_node *mmsyscfg_node = NULL;
+
+		mmsyscfg_node = of_parse_phandle(dev->of_node,
+						"mediatek,mmsys", 0);
+		if (!mmsyscfg_node)
+			return -ENODEV;
+		common->mmsyscfg_regmap = syscon_node_to_regmap(mmsyscfg_node);
+		if (IS_ERR(common->mmsyscfg_regmap))
+			return PTR_ERR(common->mmsyscfg_regmap);
+		of_node_put(mmsyscfg_node);
+	}
+
 	platform_set_drvdata(pdev, common);
 	return 0;
 }
@@ -671,6 +764,10 @@ static int __maybe_unused mtk_smi_common_resume(struct device *dev)
 		writel_relaxed(init[i].value, common->base + init[i].offset);
 
 	writel(bus_sel, common->base + SMI_BUS_SEL);
+
+	if (common->plat->support_dcm)
+		common->plat->smi_comm_dcm_ctrl(common->mmsyscfg_regmap, true);
+
 	return 0;
 }
 
