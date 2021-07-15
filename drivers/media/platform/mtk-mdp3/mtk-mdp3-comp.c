@@ -542,8 +542,6 @@ static const struct mdp_comp_ops wdma_ops = {
 	.init_comp = init_wdma,
 	.config_frame = config_wdma_frame,
 	.config_subfrm = config_wdma_subfrm,
-	/* .reconfig_frame = reconfig_wdma_frame, */
-	/* .reconfig_subfrms = reconfig_wdma_subfrms, */
 	.wait_comp_event = wait_wdma_event,
 	.advance_subfrm = NULL,
 	.post_process = NULL,
@@ -986,28 +984,28 @@ static const char * const gce_event_names[MDP_MAX_EVENT_COUNT] = {
 
 static const struct of_device_id mdp_comp_of_ids[] = {
 	{
-		.compatible = "mediatek,mt8183-mdp-rdma",
+		.compatible = "mediatek,mt8183-mdp3-rdma",
 		.data = (void *)MDP_COMP_TYPE_RDMA,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-ccorr",
+		.compatible = "mediatek,mt8183-mdp3-ccorr",
 		.data = (void *)MDP_COMP_TYPE_CCORR,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-rsz",
+		.compatible = "mediatek,mt8183-mdp3-rsz",
 		.data = (void *)MDP_COMP_TYPE_RSZ,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-wrot",
+		.compatible = "mediatek,mt8183-mdp3-wrot",
 		.data = (void *)MDP_COMP_TYPE_WROT,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-wdma",
+		.compatible = "mediatek,mt8183-mdp3-wdma",
 		.data = (void *)MDP_COMP_TYPE_WDMA,
 	}, {
 		.compatible = "mediatek,mt8183-mdp-path",
 		.data = (void *)MDP_COMP_TYPE_PATH,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-imgi",
+		.compatible = "mediatek,mt8183-mdp3-imgi",
 		.data = (void *)MDP_COMP_TYPE_IMGI,
 	}, {
-		.compatible = "mediatek,mt8183-mdp-exto",
+		.compatible = "mediatek,mt8183-mdp3-exto",
 		.data = (void *)MDP_COMP_TYPE_EXTO,
 	}, {
 		.compatible = "mediatek,mt8183-mdp-dl",
@@ -1069,6 +1067,7 @@ static int mdp_get_subsys_id(struct device *dev, struct device_node *node,
 	struct platform_device *comp_pdev;
 	struct cmdq_client_reg  *cmdq_reg;
 	int ret = 0;
+	int index = 0;
 
 	if (!dev || !node || !comp)
 		return -EINVAL;
@@ -1107,13 +1106,12 @@ static void __mdp_comp_init(struct mdp_dev *mdp, struct device_node *node,
 	struct resource res;
 	phys_addr_t base;
 
-	if (of_address_to_resource(node, 0, &res) < 0)
+	if (of_address_to_resource(node, index, &res) < 0)
 		base = 0L;
 	else
 		base = 0L | res.start;
 
 	comp->mdp_dev = mdp;
-	/* comp->dev_node = of_node_get(node); */
 	comp->regs = of_iomap(node, 0);
 	comp->reg_base = base;
 }
@@ -1122,6 +1120,8 @@ static int mdp_comp_init(struct mdp_dev *mdp, struct device_node *node,
 			 struct mdp_comp *comp, enum mdp_comp_id id)
 {
 	struct device *dev = &mdp->pdev->dev;
+	int clk_num;
+	int clk_ofst;
 	int i;
 
 	if (id < 0 || id >= MDP_MAX_COMP_COUNT) {
@@ -1135,8 +1135,8 @@ static int mdp_comp_init(struct mdp_dev *mdp, struct device_node *node,
 	comp->alias_id = mdp_comp_matches[id].alias_id;
 	comp->ops = mdp_comp_ops[comp->type];
 
-	for (i = 0; i < ARRAY_SIZE(comp->clks); i++) {
-		comp->clks[i] = of_clk_get(node, i);
+	for (i = 0; i < clk_num; i++) {
+		comp->clks[i] = of_clk_get(node, i + clk_ofst);
 		if (IS_ERR(comp->clks[i]))
 			break;
 	}
@@ -1226,27 +1226,6 @@ static void mdp_comp_deinit(struct mdp_comp *comp)
 
 	if (comp->regs)
 		iounmap(comp->regs);
-	/* of_node_put(comp->dev_node); */
-}
-
-static int mdp_imgi_init(struct mdp_dev *mdp, const char *ref_name)
-{
-	struct device_node *node;
-	struct device *dev = &mdp->pdev->dev;
-	int ret;
-
-	node = of_parse_phandle(dev->of_node, ref_name, 0);
-	if (!node) {
-		dev_err(dev, "Failed to parse dt %s\n", ref_name);
-		return -EINVAL;
-	}
-
-	ret = mdp_sub_comps_create(mdp, node);
-	of_node_put(node);
-	if (ret)
-		return ret;
-
-	return 0;
 }
 
 static int mdp_mm_init(struct mdp_dev *mdp, struct mdp_comp *comp,
@@ -1336,7 +1315,7 @@ int mdp_component_init(struct mdp_dev *mdp)
 		int id;
 		struct mdp_comp *comp;
 
-		of_id = of_match_node(mdp_comp_of_ids, node);
+		of_id = of_match_node(mdp_comp_dt_ids, node);
 		if (!of_id)
 			continue;
 
@@ -1347,7 +1326,7 @@ int mdp_component_init(struct mdp_dev *mdp)
 		}
 
 		type = (enum mdp_comp_type)of_id->data;
-		ret = of_property_read_u32(node, "mediatek,mdp-id", &alias_id);
+		ret = of_property_read_u32(node, "mediatek,mdp3-id", &alias_id);
 		if (ret) {
 			dev_warn(dev, "Skipping unknown component %pOF\n",
 				 node);
