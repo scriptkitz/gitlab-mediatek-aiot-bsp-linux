@@ -252,11 +252,11 @@ config VIDEO_MEDIATEK_MDP
 	    module will be called mtk-mdp.
 
 config VIDEO_MEDIATEK_MDP3
+	tristate "Mediatek MDP v3 driver"
 	depends on MTK_IOMMU || COMPILE_TEST
 	depends on VIDEO_DEV && VIDEO_V4L2
 	depends on ARCH_MEDIATEK || COMPILE_TEST
 	depends on MTK_SCP && MTK_CMDQ
-	tristate "Mediatek MDP3 driver"
 	select VIDEOBUF2_DMA_CONTIG
 	select V4L2_MEM2MEM_DEV
 	select VIDEO_MEDIATEK_VPU
