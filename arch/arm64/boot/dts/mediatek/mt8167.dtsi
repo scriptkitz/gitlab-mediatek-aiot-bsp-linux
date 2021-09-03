@@ -304,7 +304,8 @@
 		};
 
 		ovl0: disp_ovl0@14007000 {
-			compatible = "mediatek,mt8167-disp-ovl";
+			compatible = "mediatek,mt8167-disp-ovl",
+				     "mediatek,mt8173-disp-ovl";
 			reg = <0 0x14007000 0 0x1000>;
 			interrupts = <GIC_SPI 160 IRQ_TYPE_LEVEL_LOW>;
 			power-domains = <&scpsys MT8167_POWER_DOMAIN_MM>;
