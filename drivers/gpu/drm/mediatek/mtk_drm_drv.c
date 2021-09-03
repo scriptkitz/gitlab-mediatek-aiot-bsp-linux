@@ -652,7 +652,6 @@ static const struct of_device_id mtk_drm_of_ids[] = {
 	  .data = &mt8173_mmsys_driver_data},
 	{ }
 };
-MODULE_DEVICE_TABLE(of, mtk_drm_of_ids);
 
 static struct platform_driver mtk_drm_platform_driver = {
 	.probe	= mtk_drm_probe,
