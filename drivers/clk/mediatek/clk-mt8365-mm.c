@@ -98,7 +98,8 @@ static const struct clk_mt8365_mm_driver_data mt8365_mmsys_driver_data = {
 
 static int clk_mt8365_mm_probe(struct platform_device *pdev)
 {
-	struct device_node *node = pdev->dev.of_node;
+	struct device *dev = &pdev->dev;
+	struct device_node *node = dev->parent->of_node;
 	const struct clk_mt8365_mm_driver_data *data;
 	struct clk_onecell_data *clk_data;
 	int ret;
@@ -121,16 +122,10 @@ static int clk_mt8365_mm_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static const struct of_device_id of_match_clk_mt8365_mm[] = {
-	{ .compatible = "mediatek,mt8365-mmsys", },
-	{}
-};
-
 static struct platform_driver clk_mt8365_mm_drv = {
 	.probe = clk_mt8365_mm_probe,
 	.driver = {
 		.name = "clk-mt8365-mm",
-		.of_match_table = of_match_clk_mt8365_mm,
 	},
 };
 
