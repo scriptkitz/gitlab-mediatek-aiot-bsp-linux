@@ -36,6 +36,7 @@ enum mtk_ddp_comp_type {
 	MTK_DISP_RDMA,
 	MTK_DISP_UFOE,
 	MTK_DISP_WDMA,
+	MTK_DP_INTF,
 	MTK_DPI,
 	MTK_DSI,
 	MTK_DDP_COMP_TYPE_MAX,
