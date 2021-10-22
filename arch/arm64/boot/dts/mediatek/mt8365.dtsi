@@ -782,6 +782,8 @@
 					 <&infracfg CLK_IFR_SSUSB_XHCI>;
 				clock-names = "sys_ck", "ref_ck", "mcu_ck",
 					      "dma_ck", "xhci_ck";
+				mediatek,syscon-wakeup = <&pericfg 0x400 0>;
+				wakeup-source;
 				status = "disabled";
 			};
 		};
