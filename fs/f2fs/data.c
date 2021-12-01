@@ -269,10 +269,7 @@ static void f2fs_post_read_work(struct work_struct *work)
 static void f2fs_read_end_io(struct bio *bio)
 {
 	struct f2fs_sb_info *sbi = F2FS_P_SB(bio_first_page_all(bio));
-<<<<<<< HEAD
 	struct bio_post_read_ctx *ctx = bio->bi_private;
-=======
->>>>>>> aiot/mtk-v5.4
 
 	if (time_to_inject(sbi, FAULT_READ_IO)) {
 		f2fs_show_injection_info(sbi, FAULT_READ_IO);
