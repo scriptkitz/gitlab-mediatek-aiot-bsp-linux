@@ -46,6 +46,8 @@
 /* binary firmware name */
 #define VPU_P_FW		"vpu_p.bin"
 #define VPU_D_FW		"vpu_d.bin"
+#define VPU_P_FW_NEW		"mediatek/mt8173/vpu_p.bin"
+#define VPU_D_FW_NEW		"mediatek/mt8173/vpu_d.bin"
 
 #define VPU_RESET		0x0
 #define VPU_TCM_CFG		0x0008
@@ -198,13 +200,14 @@ struct share_obj {
  *
  */
 struct mtk_vpu {
+	struct mtk_vpu_plat vpu;
 	struct vpu_mem extmem[2];
 	struct vpu_regs reg;
 	struct vpu_run run;
 	struct vpu_wdt wdt;
 	struct vpu_ipi_desc ipi_desc[IPI_MAX];
-	struct share_obj *recv_buf;
-	struct share_obj *send_buf;
+	struct share_obj __iomem *recv_buf;
+	struct share_obj __iomem *send_buf;
 	struct device *dev;
 	struct clk *clk;
 	bool fw_loaded;
@@ -214,6 +217,7 @@ struct mtk_vpu {
 	wait_queue_head_t ack_wq;
 	bool ipi_id_ack[IPI_MAX];
 };
+#define to_vpu(vpu_plat) container_of(vpu_plat, struct mtk_vpu, vpu)
 
 static inline void vpu_cfg_writel(struct mtk_vpu *vpu, u32 val, u32 offset)
 {
@@ -261,19 +265,19 @@ static int vpu_clock_enable(struct mtk_vpu *vpu)
 	return ret;
 }
 
-int vpu_ipi_register(struct platform_device *pdev,
-		     enum ipi_id id, ipi_handler_t handler,
-		     const char *name, void *priv)
+static int mtk_vpu_ipi_register(struct mtk_vpu_plat *vpu_plat,
+				enum ipi_id id, ipi_handler_t handler,
+				const char *name, void *priv)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
 	struct vpu_ipi_desc *ipi_desc;
 
 	if (!vpu) {
-		dev_err(&pdev->dev, "vpu device in not ready\n");
+		dev_err(vpu->dev, "vpu device in not ready\n");
 		return -EPROBE_DEFER;
 	}
 
-	if (id >= 0 && id < IPI_MAX && handler) {
+	if (id < IPI_MAX && handler) {
 		ipi_desc = vpu->ipi_desc;
 		ipi_desc[id].name = name;
 		ipi_desc[id].handler = handler;
@@ -281,18 +285,17 @@ int vpu_ipi_register(struct platform_device *pdev,
 		return 0;
 	}
 
-	dev_err(&pdev->dev, "register vpu ipi id %d with invalid arguments\n",
+	dev_err(vpu->dev, "register vpu ipi id %d with invalid arguments\n",
 		id);
 	return -EINVAL;
 }
-EXPORT_SYMBOL_GPL(vpu_ipi_register);
 
-int vpu_ipi_send(struct platform_device *pdev,
-		 enum ipi_id id, void *buf,
-		 unsigned int len)
+static int mtk_vpu_ipi_send(struct mtk_vpu_plat *vpu_plat,
+			    enum ipi_id id, void *buf,
+			    unsigned int len)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
-	struct share_obj *send_obj = vpu->send_buf;
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
+	struct share_obj __iomem *send_obj = vpu->send_buf;
 	unsigned long timeout;
 	int ret = 0;
 
@@ -325,9 +328,9 @@ int vpu_ipi_send(struct platform_device *pdev,
 		}
 	} while (vpu_cfg_readl(vpu, HOST_TO_VPU));
 
-	memcpy((void *)send_obj->share_buf, buf, len);
-	send_obj->len = len;
-	send_obj->id = id;
+	memcpy_toio(send_obj->share_buf, buf, len);
+	writel(len, &send_obj->len);
+	writel(id, &send_obj->id);
 
 	vpu->ipi_id_ack[id] = false;
 	/* send the command to VPU */
@@ -355,7 +358,6 @@ clock_disable:
 
 	return ret;
 }
-EXPORT_SYMBOL_GPL(vpu_ipi_send);
 
 static void vpu_wdt_reset_func(struct work_struct *ws)
 {
@@ -384,21 +386,21 @@ static void vpu_wdt_reset_func(struct work_struct *ws)
 	}
 }
 
-int vpu_wdt_reg_handler(struct platform_device *pdev,
-			void wdt_reset(void *),
-			void *priv, enum rst_id id)
+static int mtk_vpu_wdt_reg_handler(struct mtk_vpu_plat *vpu_plat,
+				   void wdt_reset(void *),
+				   void *priv, enum rst_id id)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
 	struct vpu_wdt_handler *handler;
 
 	if (!vpu) {
-		dev_err(&pdev->dev, "vpu device in not ready\n");
+		dev_err(vpu->dev, "vpu device in not ready\n");
 		return -EPROBE_DEFER;
 	}
 
 	handler = vpu->wdt.handler;
 
-	if (id >= 0 && id < VPU_RST_MAX && wdt_reset) {
+	if (id < VPU_RST_MAX && wdt_reset) {
 		dev_dbg(vpu->dev, "wdt register id %d\n", id);
 		mutex_lock(&vpu->vpu_mutex);
 		handler[id].reset_func = wdt_reset;
@@ -410,28 +412,25 @@ int vpu_wdt_reg_handler(struct platform_device *pdev,
 	dev_err(vpu->dev, "register vpu wdt handler failed\n");
 	return -EINVAL;
 }
-EXPORT_SYMBOL_GPL(vpu_wdt_reg_handler);
 
-unsigned int vpu_get_vdec_hw_capa(struct platform_device *pdev)
+static unsigned int mtk_vpu_get_vdec_hw_capa(struct mtk_vpu_plat *vpu_plat)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
 
 	return vpu->run.dec_capability;
 }
-EXPORT_SYMBOL_GPL(vpu_get_vdec_hw_capa);
 
-unsigned int vpu_get_venc_hw_capa(struct platform_device *pdev)
+static unsigned int mtk_vpu_get_venc_hw_capa(struct mtk_vpu_plat *vpu_plat)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
 
 	return vpu->run.enc_capability;
 }
-EXPORT_SYMBOL_GPL(vpu_get_venc_hw_capa);
 
-void *vpu_mapping_dm_addr(struct platform_device *pdev,
-			  u32 dtcm_dmem_addr)
+static void *mtk_vpu_mapping_dm_addr(struct mtk_vpu_plat *vpu_plat,
+				     uintptr_t dtcm_dmem_addr)
 {
-	struct mtk_vpu *vpu = platform_get_drvdata(pdev);
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
 
 	if (!dtcm_dmem_addr ||
 	    (dtcm_dmem_addr > (VPU_DTCM_SIZE + VPU_EXT_D_SIZE))) {
@@ -445,7 +444,6 @@ void *vpu_mapping_dm_addr(struct platform_device *pdev,
 
 	return vpu->extmem[D_FW].va + (dtcm_dmem_addr - VPU_DTCM_SIZE);
 }
-EXPORT_SYMBOL_GPL(vpu_mapping_dm_addr);
 
 struct platform_device *vpu_get_plat_device(struct platform_device *pdev)
 {
@@ -477,16 +475,24 @@ static int load_requested_vpu(struct mtk_vpu *vpu,
 	size_t tcm_size = fw_type ? VPU_DTCM_SIZE : VPU_PTCM_SIZE;
 	size_t fw_size = fw_type ? VPU_D_FW_SIZE : VPU_P_FW_SIZE;
 	char *fw_name = fw_type ? VPU_D_FW : VPU_P_FW;
+	char *fw_new_name = fw_type ? VPU_D_FW_NEW : VPU_P_FW_NEW;
 	const struct firmware *vpu_fw;
 	size_t dl_size = 0;
 	size_t extra_fw_size = 0;
 	void *dest;
 	int ret;
 
-	ret = request_firmware(&vpu_fw, fw_name, vpu->dev);
+	ret = request_firmware(&vpu_fw, fw_new_name, vpu->dev);
 	if (ret < 0) {
-		dev_err(vpu->dev, "Failed to load %s, %d\n", fw_name, ret);
-		return ret;
+		dev_info(vpu->dev, "Failed to load %s, %d, retry\n",
+			 fw_new_name, ret);
+
+		ret = request_firmware(&vpu_fw, fw_name, vpu->dev);
+		if (ret < 0) {
+			dev_err(vpu->dev, "Failed to load %s, %d\n", fw_name,
+				ret);
+			return ret;
+		}
 	}
 	dl_size = vpu_fw->size;
 	if (dl_size > fw_size) {
@@ -526,19 +532,18 @@ static int load_requested_vpu(struct mtk_vpu *vpu,
 	return 0;
 }
 
-int vpu_load_firmware(struct platform_device *pdev)
+static int mtk_vpu_load_firmware(struct mtk_vpu_plat *vpu_plat)
 {
-	struct mtk_vpu *vpu;
-	struct device *dev = &pdev->dev;
+	struct mtk_vpu *vpu = to_vpu(vpu_plat);
+	struct device *dev = vpu->dev;
 	struct vpu_run *run;
 	int ret;
 
-	if (!pdev) {
+	if (!vpu_plat) {
 		dev_err(dev, "VPU platform device is invalid\n");
 		return -EINVAL;
 	}
 
-	vpu = platform_get_drvdata(pdev);
 	run = &vpu->run;
 
 	mutex_lock(&vpu->vpu_mutex);
@@ -598,18 +603,19 @@ OUT_LOAD_FW:
 
 	return ret;
 }
-EXPORT_SYMBOL_GPL(vpu_load_firmware);
 
-static void vpu_init_ipi_handler(void *data, unsigned int len, void *priv)
+static int vpu_init_ipi_handler(void *data, unsigned int len, void *priv)
 {
-	struct mtk_vpu *vpu = (struct mtk_vpu *)priv;
-	struct vpu_run *run = (struct vpu_run *)data;
+	struct mtk_vpu *vpu = priv;
+	const struct vpu_run *run = data;
 
 	vpu->run.signaled = run->signaled;
 	strscpy(vpu->run.fw_ver, run->fw_ver, sizeof(vpu->run.fw_ver));
 	vpu->run.dec_capability = run->dec_capability;
 	vpu->run.enc_capability = run->enc_capability;
 	wake_up_interruptible(&vpu->run.wq);
+
+	return 0;
 }
 
 #ifdef CONFIG_DEBUG_FS
@@ -700,19 +706,21 @@ static int vpu_alloc_ext_mem(struct mtk_vpu *vpu, u32 fw_type)
 
 static void vpu_ipi_handler(struct mtk_vpu *vpu)
 {
-	struct share_obj *rcv_obj = vpu->recv_buf;
+	struct share_obj __iomem *rcv_obj = vpu->recv_buf;
 	struct vpu_ipi_desc *ipi_desc = vpu->ipi_desc;
+	unsigned char data[SHARE_BUF_SIZE];
+	s32 id = readl(&rcv_obj->id);
 
-	if (rcv_obj->id < IPI_MAX && ipi_desc[rcv_obj->id].handler) {
-		ipi_desc[rcv_obj->id].handler(rcv_obj->share_buf,
-					      rcv_obj->len,
-					      ipi_desc[rcv_obj->id].priv);
-		if (rcv_obj->id > IPI_VPU_INIT) {
-			vpu->ipi_id_ack[rcv_obj->id] = true;
+	memcpy_fromio(data, rcv_obj->share_buf, sizeof(data));
+	if (id < IPI_MAX && ipi_desc[id].handler) {
+		ipi_desc[id].handler(data, readl(&rcv_obj->len),
+				     ipi_desc[id].priv);
+		if (id > IPI_VPU_INIT) {
+			vpu->ipi_id_ack[id] = true;
 			wake_up(&vpu->ack_wq);
 		}
 	} else {
-		dev_err(vpu->dev, "No such ipi id = %d\n", rcv_obj->id);
+		dev_err(vpu->dev, "No such ipi id = %d\n", id);
 	}
 }
 
@@ -722,11 +730,10 @@ static int vpu_ipi_init(struct mtk_vpu *vpu)
 	vpu_cfg_writel(vpu, 0x0, VPU_TO_HOST);
 
 	/* shared buffer initialization */
-	vpu->recv_buf = (__force struct share_obj *)(vpu->reg.tcm +
-						     VPU_DTCM_OFFSET);
+	vpu->recv_buf = vpu->reg.tcm + VPU_DTCM_OFFSET;
 	vpu->send_buf = vpu->recv_buf + 1;
-	memset(vpu->recv_buf, 0, sizeof(struct share_obj));
-	memset(vpu->send_buf, 0, sizeof(struct share_obj));
+	memset_io(vpu->recv_buf, 0, sizeof(struct share_obj));
+	memset_io(vpu->send_buf, 0, sizeof(struct share_obj));
 
 	return 0;
 }
@@ -762,6 +769,17 @@ static irqreturn_t vpu_irq_handler(int irq, void *priv)
 	return IRQ_HANDLED;
 }
 
+
+static struct mtk_vpu_ops mtk_vpu_ops = {
+	.ipi_register = mtk_vpu_ipi_register,
+	.ipi_send = mtk_vpu_ipi_send,
+	.wdt_reg_handler = mtk_vpu_wdt_reg_handler,
+	.get_vdec_hw_capa = mtk_vpu_get_vdec_hw_capa,
+	.get_venc_hw_capa = mtk_vpu_get_venc_hw_capa,
+	.load_firmware = mtk_vpu_load_firmware,
+	.mapping_dm_addr = mtk_vpu_mapping_dm_addr,
+};
+
 #ifdef CONFIG_DEBUG_FS
 static struct dentry *vpu_debugfs;
 #endif
@@ -780,6 +798,7 @@ static int mtk_vpu_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	vpu->dev = &pdev->dev;
+	vpu->vpu.ops = &mtk_vpu_ops;
 	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "tcm");
 	vpu->reg.tcm = devm_ioremap_resource(dev, res);
 	if (IS_ERR((__force void *)vpu->reg.tcm))
@@ -797,7 +816,7 @@ static int mtk_vpu_probe(struct platform_device *pdev)
 		return PTR_ERR(vpu->clk);
 	}
 
-	platform_set_drvdata(pdev, vpu);
+	platform_set_drvdata(pdev, &vpu->vpu);
 
 	ret = clk_prepare(vpu->clk);
 	if (ret) {
@@ -838,10 +857,6 @@ static int mtk_vpu_probe(struct platform_device *pdev)
 #ifdef CONFIG_DEBUG_FS
 	vpu_debugfs = debugfs_create_file("mtk_vpu", S_IRUGO, NULL, (void *)dev,
 					  &vpu_debug_fops);
-	if (!vpu_debugfs) {
-		ret = -ENOMEM;
-		goto cleanup_ipi;
-	}
 #endif
 
 	/* Set PTCM to 96K and DTCM to 32K */
@@ -899,7 +914,6 @@ remove_debugfs:
 	of_reserved_mem_device_release(dev);
 #ifdef CONFIG_DEBUG_FS
 	debugfs_remove(vpu_debugfs);
-cleanup_ipi:
 #endif
 	memset(vpu->ipi_desc, 0, sizeof(struct vpu_ipi_desc) * IPI_MAX);
 vpu_mutex_destroy:

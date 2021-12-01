@@ -7,6 +7,8 @@
 #define MTK_DRM_DDP_COMP_H
 
 #include <linux/io.h>
+#include <drm/drm_gem.h>
+#include "mtk_drm_plane.h"
 
 struct device;
 struct device_node;
@@ -17,9 +19,13 @@ struct drm_crtc_state;
 
 enum mtk_ddp_comp_type {
 	MTK_DISP_OVL,
+	MTK_DISP_OVL_2L,
+	MTK_LVDS,
 	MTK_DISP_RDMA,
 	MTK_DISP_WDMA,
 	MTK_DISP_COLOR,
+	MTK_DISP_CCORR,
+	MTK_DISP_DITHER,
 	MTK_DISP_AAL,
 	MTK_DISP_GAMMA,
 	MTK_DISP_UFOE,
@@ -36,8 +42,10 @@ enum mtk_ddp_comp_id {
 	DDP_COMPONENT_AAL0,
 	DDP_COMPONENT_AAL1,
 	DDP_COMPONENT_BLS,
+	DDP_COMPONENT_CCORR,
 	DDP_COMPONENT_COLOR0,
 	DDP_COMPONENT_COLOR1,
+	DDP_COMPONENT_DITHER,
 	DDP_COMPONENT_DPI0,
 	DDP_COMPONENT_DPI1,
 	DDP_COMPONENT_DSI0,
@@ -48,10 +56,13 @@ enum mtk_ddp_comp_id {
 	DDP_COMPONENT_OD0,
 	DDP_COMPONENT_OD1,
 	DDP_COMPONENT_OVL0,
+	DDP_COMPONENT_OVL_2L0,
+	DDP_COMPONENT_OVL_2L1,
 	DDP_COMPONENT_OVL1,
 	DDP_COMPONENT_PWM0,
 	DDP_COMPONENT_PWM1,
 	DDP_COMPONENT_PWM2,
+	DDP_COMPONENT_LVDS,
 	DDP_COMPONENT_RDMA0,
 	DDP_COMPONENT_RDMA1,
 	DDP_COMPONENT_RDMA2,
@@ -77,6 +88,21 @@ struct mtk_ddp_comp_funcs {
 			     struct mtk_plane_state *state);
 	void (*gamma_set)(struct mtk_ddp_comp *comp,
 			  struct drm_crtc_state *state);
+	void (*bgclr_in_on)(struct mtk_ddp_comp *comp);
+	void (*bgclr_in_off)(struct mtk_ddp_comp *comp);
+};
+
+struct old_gem {
+        struct drm_gem_object *gem;
+        struct list_head list;
+};
+
+struct mtk_used_gem_objects {
+	struct drm_gem_object **curr_gem;
+	struct drm_gem_object **old_gem;
+	struct work_struct put_old_gems_work;
+	struct list_head old_gems_list_head;
+	spinlock_t lock;
 };
 
 struct mtk_ddp_comp {
@@ -86,7 +112,18 @@ struct mtk_ddp_comp {
 	struct device *larb_dev;
 	enum mtk_ddp_comp_id id;
 	const struct mtk_ddp_comp_funcs *funcs;
+
+	/* Only DMA capable components need to keep track of used gems */
+	struct mtk_used_gem_objects used_gems;
 };
+
+int mtk_ddp_comp_used_gems_init(struct device *dev,
+				struct mtk_ddp_comp *comp);
+void mtk_ddp_comp_put_used_gems(struct mtk_ddp_comp *comp);
+void mtk_drm_ddp_retain_old_gem(struct mtk_ddp_comp *comp,
+				unsigned int idx,
+				struct mtk_plane_state *state);
+void mtk_drm_ddp_queue_old_gems(struct mtk_ddp_comp *comp);
 
 static inline void mtk_ddp_comp_config(struct mtk_ddp_comp *comp,
 				       unsigned int w, unsigned int h,
@@ -156,6 +193,18 @@ static inline void mtk_ddp_gamma_set(struct mtk_ddp_comp *comp,
 {
 	if (comp->funcs && comp->funcs->gamma_set)
 		comp->funcs->gamma_set(comp, state);
+}
+
+static inline void mtk_ddp_comp_bgclr_in_on(struct mtk_ddp_comp *comp)
+{
+	if (comp->funcs && comp->funcs->bgclr_in_on)
+		comp->funcs->bgclr_in_on(comp);
+}
+
+static inline void mtk_ddp_comp_bgclr_in_off(struct mtk_ddp_comp *comp)
+{
+	if (comp->funcs && comp->funcs->bgclr_in_off)
+		comp->funcs->bgclr_in_off(comp);
 }
 
 int mtk_ddp_comp_get_id(struct device_node *node,
