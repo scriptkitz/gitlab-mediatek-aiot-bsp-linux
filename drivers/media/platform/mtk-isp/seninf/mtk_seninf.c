@@ -182,6 +182,7 @@ struct mtk_seninf {
 	const struct mtk_seninf_conf *conf;
 
 	bool is_testmode;
+	bool is_streaming;
 };
 
 inline struct mtk_seninf *sd_to_mtk_seninf(struct v4l2_subdev *sd)
@@ -1125,6 +1126,8 @@ static int seninf_s_stream(struct v4l2_subdev *sd, int on)
 	struct v4l2_subdev *source;
 	int ret;
 
+	priv->is_streaming = false;
+
 	if (!on) {
 		if (priv->active_input && !priv->is_testmode) {
 			source = priv->active_input->subdev;
@@ -1143,8 +1146,10 @@ static int seninf_s_stream(struct v4l2_subdev *sd, int on)
 	 * If no input is selected, or test mode is enabled, just enable the
 	 * test pattern generator.
 	 */
-	if (!priv->active_input || priv->is_testmode)
+	if (!priv->active_input || priv->is_testmode) {
+		priv->is_streaming = true;
 		return seninf_enable_test_pattern(priv);
+	}
 
 	/* Start the SENINF first and then the source. */
 	ret = mtk_seninf_power_on(priv);
@@ -1160,6 +1165,7 @@ static int seninf_s_stream(struct v4l2_subdev *sd, int on)
 		return ret;
 	}
 
+	priv->is_streaming = true;
 	return 0;
 };
 
@@ -1644,8 +1650,48 @@ static int seninf_pm_resume(struct device *dev)
 	return 0;
 }
 
+static int seninf_suspend(struct device *dev)
+{
+	struct mtk_seninf *priv = dev_get_drvdata(dev);
+
+	dev_dbg(dev, "seninf suspend\n");
+	if (priv->is_streaming) {
+		dev_dbg(dev, "seninf streaming suspend\n");
+		mtk_seninf_power_off(priv);
+		clk_bulk_disable_unprepare(priv->num_clks, priv->clks);
+	}
+
+	return 0;
+}
+
+static int seninf_resume(struct device *dev)
+{
+	struct mtk_seninf *priv = dev_get_drvdata(dev);
+	int ret;
+
+	dev_dbg(dev, "seninf resume\n");
+	if (priv->is_streaming) {
+		dev_dbg(dev, "seninf streaming resume\n");
+		ret = clk_bulk_prepare_enable(priv->num_clks, priv->clks);
+		if (ret) {
+			dev_err(dev, "failed to enable clock:%d\n", ret);
+			return ret;
+		}
+
+		ret = mtk_seninf_power_on(priv);
+		if (ret) {
+			dev_err(dev, "failed to power on:%d\n", ret);
+			return ret;
+		}
+	}
+
+	return 0;
+}
+
+
 static const struct dev_pm_ops runtime_pm_ops = {
 	SET_RUNTIME_PM_OPS(seninf_pm_suspend, seninf_pm_resume, NULL)
+	SET_SYSTEM_SLEEP_PM_OPS(seninf_suspend, seninf_resume)
 };
 
 static int seninf_remove(struct platform_device *pdev)
