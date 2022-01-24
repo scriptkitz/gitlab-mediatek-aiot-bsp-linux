@@ -266,14 +266,6 @@ static void mtk_smi_larb_sleep_ctrl_mt8168(struct device *dev, bool toslp)
 		writel_relaxed(0, base + SMI_LARB_SLP_CON);
 }
 
-static void
-mtk_smi_larb_unbind(struct device *dev, struct device *master, void *data)
-{
-	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
-
-	writel(*larb->mmu, larb->base + MT8167_SMI_LARB_MMU_EN);
-}
-
 static void mtk_smi_larb_config_port_mt8173(struct device *dev)
 {
 	struct mtk_smi_larb *larb = dev_get_drvdata(dev);
