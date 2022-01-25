@@ -804,36 +804,11 @@ static int vidioc_venc_dqbuf(struct file *file, void *priv,
 	return v4l2_m2m_dqbuf(file, ctx->m2m_ctx, buf);
 }
 
-static void vidioc_mark_last_buf(struct mtk_vcodec_ctx *ctx)
-{
-	static const struct v4l2_event eos_event = {
-		.type = V4L2_EVENT_EOS
-	};
-	struct vb2_v4l2_buffer *next_dst_buf;
-
-	ctx->is_draining = true;
-
-	ctx->last_src_buf = v4l2_m2m_last_src_buf(ctx->m2m_ctx);
-	if (ctx->last_src_buf)
-		return;
-
-	next_dst_buf = v4l2_m2m_dst_buf_remove(ctx->m2m_ctx);
-	if (!next_dst_buf) {
-		ctx->next_is_last = true;
-		return;
-	}
-
-	next_dst_buf->flags |= V4L2_BUF_FLAG_LAST;
-	vb2_buffer_done(&next_dst_buf->vb2_buf, VB2_BUF_STATE_DONE);
-	ctx->is_draining = false;
-	ctx->is_stopped = true;
-	v4l2_event_queue_fh(&ctx->fh, &eos_event);
-}
-
 static int vidioc_encoder_cmd(struct file *file, void *priv,
 			      struct v4l2_encoder_cmd *cmd)
 {
 	struct mtk_vcodec_ctx *ctx = fh_to_ctx(priv);
+	struct vb2_queue *src_vq, *dst_vq;
 	int ret;
 
 	ret = v4l2_m2m_ioctl_try_encoder_cmd(file, priv, cmd);
@@ -848,11 +823,20 @@ static int vidioc_encoder_cmd(struct file *file, void *priv,
 
 	switch (cmd->cmd) {
 	case V4L2_ENC_CMD_STOP:
-		if (ctx->is_draining)
-			return -EBUSY;
-		if (ctx->is_stopped)
+		src_vq = v4l2_m2m_get_vq(ctx->m2m_ctx,
+					V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE);
+		dst_vq = v4l2_m2m_get_vq(ctx->m2m_ctx,
+					V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE);
+		if (!vb2_is_streaming(src_vq)) {
+			mtk_v4l2_debug(1, "Output stream is off. No need to flush.");
 			return 0;
-		vidioc_mark_last_buf(ctx);
+		}
+		if (!vb2_is_streaming(dst_vq)) {
+			mtk_v4l2_debug(1, "Capture stream is off. No need to flush.");
+			return 0;
+		}
+		v4l2_m2m_buf_queue(ctx->m2m_ctx, &ctx->empty_flush_buf.vb);
+		v4l2_m2m_try_schedule(ctx->m2m_ctx);
 		break;
 
 	case V4L2_ENC_CMD_START:
@@ -912,7 +896,7 @@ const struct v4l2_ioctl_ops mtk_venc_ioctl_ops = {
 
 	.vidioc_g_selection		= vidioc_venc_g_selection,
 	.vidioc_s_selection		= vidioc_venc_s_selection,
-	
+
 	.vidioc_encoder_cmd		= vidioc_encoder_cmd,
 	.vidioc_try_encoder_cmd		= v4l2_m2m_ioctl_try_encoder_cmd,
 };
@@ -1065,7 +1049,7 @@ static int vb2ops_venc_start_streaming(struct vb2_queue *q, unsigned int count)
 			return 0;
 	}
 	mtk_v4l2_debug(2,"vb2ops_venc_start_streaming \n");
-	
+
 	mtk_venc_set_param(ctx, &param);
 	ret = venc_if_set_param(ctx, VENC_SET_PARAM_ENC, &param);
 	if (ret) {
@@ -1091,8 +1075,6 @@ static int vb2ops_venc_start_streaming(struct vb2_queue *q, unsigned int count)
 
 	if (ctx->oal_vcodec == 1)
 		ctx->pend_src_buf = NULL;
-
-	ctx->last_src_buf = NULL;
 
 	return 0;
 
@@ -1124,7 +1106,6 @@ static void vb2ops_venc_stop_streaming(struct vb2_queue *q)
 		if (ctx->is_draining) {
 			struct vb2_v4l2_buffer *next_dst_buf;
 
-			ctx->last_src_buf = NULL;
 			next_dst_buf = v4l2_m2m_dst_buf_remove(ctx->m2m_ctx);
 			if (!next_dst_buf)
 				ctx->next_is_last = true;
@@ -1149,8 +1130,11 @@ static void vb2ops_venc_stop_streaming(struct vb2_queue *q)
 					VB2_BUF_STATE_ERROR);
 		}
 	} else {
-		while ((src_buf = v4l2_m2m_src_buf_remove(ctx->m2m_ctx)))
-			v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_ERROR);
+		while ((src_buf = v4l2_m2m_src_buf_remove(ctx->m2m_ctx))) {
+			if (src_buf != &ctx->empty_flush_buf.vb) {
+				v4l2_m2m_buf_done(src_buf, VB2_BUF_STATE_ERROR);
+			}
+		}
 
 		for (i = 0; i < q->num_buffers; ++i)
 			if (q->bufs[i]->state == VB2_BUF_STATE_ACTIVE)
@@ -1216,7 +1200,7 @@ static int mtk_venc_encode_header(void *priv)
 	mtk_v4l2_debug(1,
 			"[%d] buf id=%d va=0x%p dma_addr=0x%llx size=%zu",
 			ctx->id,
-			dst_buf->index, bs_buf.va,
+			dst_buf->vb2_buf.index, bs_buf.va,
 			(u64)bs_buf.dma_addr,
 			bs_buf.size);
 
@@ -1248,6 +1232,13 @@ static int mtk_venc_encode_header(void *priv)
 			 V4L2_BUF_FLAG_TSTAMP_SRC_MASK);
 	} else {
 		mtk_v4l2_err("No timestamp for the header buffer.");
+	}
+
+	if (src_buf == &ctx->empty_flush_buf.vb) {
+		/* This shouldn't happen. Just in case. */
+		mtk_v4l2_err("Invalid flush buffer.");
+		v4l2_m2m_src_buf_remove(ctx->m2m_ctx);
+		return -EINVAL;
 	}
 
 	ctx->state = MTK_STATE_HEADER;
@@ -1335,11 +1326,12 @@ static void mtk_venc_worker(struct work_struct *work)
 	struct mtk_vcodec_ctx *ctx = container_of(work, struct mtk_vcodec_ctx,
 				    encode_work);
 	struct mtk_q_data *q_data_src = &ctx->q_data[MTK_Q_DATA_SRC];
-	struct vb2_v4l2_buffer *src_buf, *dst_buf, *pend_src_vb2_v4l2;
+	struct vb2_v4l2_buffer *src_buf, *dst_buf, *pend_src_vb2_v4l2, *peek_src_buf;
 	struct venc_frm_buf frm_buf;
 	struct mtk_vcodec_mem bs_buf;
 	struct venc_done_result enc_result;
 	int ret, i, length;
+	bool is_eos = false;
 	char *frame_data;
 	static const struct v4l2_event eos_event = {
 		.type = V4L2_EVENT_EOS
@@ -1356,12 +1348,15 @@ static void mtk_venc_worker(struct work_struct *work)
 	}
 
 	src_buf = v4l2_m2m_src_buf_remove(ctx->m2m_ctx);
-	bs_buf.va = vb2_plane_vaddr(&dst_buf->vb2_buf, 0);
-	bs_buf.dma_addr = vb2_dma_contig_plane_dma_addr(&dst_buf->vb2_buf, 0);
-	bs_buf.size = (size_t)dst_buf->vb2_buf.planes[0].length;
+	if (src_buf == &ctx->empty_flush_buf.vb) {
+		/* This shouldn't happen. Just in case. */
+		mtk_v4l2_debug(1, "Got empty flush input buffer.");
+		v4l2_m2m_job_finish(ctx->dev->m2m_dev_enc, ctx->m2m_ctx);
+		return;
+	}
 
 	memset(&frm_buf, 0, sizeof(frm_buf));
-	mtk_v4l2_debug(2,"src_buf->vb2_buf.num_planes is %d\n",src_buf->vb2_buf.num_planes);
+	mtk_v4l2_debug(2,"src_buf->vb2_buf.num_planes is %d",src_buf->vb2_buf.num_planes);
 	for (i = 0; i < src_buf->vb2_buf.num_planes ; i++) {
 		frm_buf.fb_addr[i].va = vb2_plane_vaddr(&src_buf->vb2_buf, i);
 		frm_buf.fb_addr[i].dma_addr =
@@ -1371,13 +1366,12 @@ static void mtk_venc_worker(struct work_struct *work)
 	}
 	frm_buf.num_planes = src_buf->vb2_buf.num_planes;
 
+	bs_buf.va = vb2_plane_vaddr(&dst_buf->vb2_buf, 0);
+	bs_buf.dma_addr = vb2_dma_contig_plane_dma_addr(&dst_buf->vb2_buf, 0);
+	bs_buf.size = (size_t)dst_buf->vb2_buf.planes[0].length;
+
 	frame_data = frm_buf.fb_addr[0].va;
 	length = q_data_src->coded_width * q_data_src->coded_height;
-
-	mtk_v4l2_debug(2,"Framebuf data_y = %x %x %x %x data_u = %x %x %x %x data_v = %x %x %x %x\n",
-		frame_data[0], frame_data[1], frame_data[2], frame_data[3],
-		frame_data[0 + length], frame_data[1 + length], frame_data[2 + length], frame_data[3 + length],
-		frame_data[0 + length*5/4], frame_data[1 + length*5/4], frame_data[2 + length*5/4], frame_data[3 + length*5/4]);
 
 	mtk_v4l2_debug(2,
 			"Framebuf VA=%p PA=%llx Size=0x%zx;VA=%p PA=0x%llx Size=0x%zx;VA=%p PA=0x%llx Size=%zu",
@@ -1397,9 +1391,19 @@ static void mtk_venc_worker(struct work_struct *work)
 	if (enc_result.is_key_frm)
 		dst_buf->flags |= V4L2_BUF_FLAG_KEYFRAME;
 
-	if (!ctx->oal_vcodec && src_buf == ctx->last_src_buf) {
+	peek_src_buf = v4l2_m2m_next_src_buf(ctx->m2m_ctx);
+	mtk_v4l2_debug(1, "peek src buffer = %p", peek_src_buf);
+	if (peek_src_buf && (peek_src_buf == &ctx->empty_flush_buf.vb)) {
+		/* remvoe eos buffer */
+		peek_src_buf = v4l2_m2m_src_buf_remove(ctx->m2m_ctx);
+		is_eos = true;
+		mtk_v4l2_debug(1, "GOT EOS EVENT!!");
+	}
+
+	if (!ctx->oal_vcodec && is_eos) {
 		dst_buf->flags |= V4L2_BUF_FLAG_LAST;
 		v4l2_event_queue_fh(&ctx->fh, &eos_event);
+		mtk_v4l2_debug(1, "append V4L2_BUF_FLAG_LAST flag");
 	}
 
 	if (ret) {
@@ -1430,7 +1434,7 @@ static void mtk_venc_worker(struct work_struct *work)
 				v4l2_m2m_buf_done(dst_buf,
 					  VB2_BUF_STATE_DONE);
 
-				if (src_buf == ctx->last_src_buf) {
+				if (is_eos) {
 					dst_buf = v4l2_m2m_dst_buf_remove(ctx->m2m_ctx);
 					if (!dst_buf) {
 						mtk_v4l2_err("missing dst buf got last venc_if_encode failed=%d", ret);
@@ -1518,7 +1522,7 @@ static void mtk_venc_worker(struct work_struct *work)
 	v4l2_m2m_job_finish(ctx->dev->m2m_dev_enc, ctx->m2m_ctx);
 
 	mtk_v4l2_debug(1, "<=== src_buf[%d] dst_buf[%d] venc_if_encode ret=%d Size=%u===>",
-			src_buf->index, dst_buf->index, ret,
+			src_buf->vb2_buf.index, dst_buf->vb2_buf.index, ret,
 			enc_result.bs_size);
 }
 
