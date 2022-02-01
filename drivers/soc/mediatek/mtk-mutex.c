@@ -238,6 +238,8 @@ struct mtk_mutex_data {
 	const unsigned int mutex_mdp_sof_mask;
 	const bool no_clk;
 	const bool has_gce_client_reg;
+	unsigned int one_path_2nd_mutex_id;
+	const unsigned long *one_path_2nd_mutex_mod;
 };
 
 struct mtk_mutex_ctx {
@@ -385,7 +387,12 @@ static const unsigned long mt8195_mutex_mod[DDP_COMPONENT_ID_MAX] = {
 				      MT8195_MUTEX_MOD_DISP1_HDR_MLOAD |
 				      MT8195_MUTEX_MOD_DISP1_DISP_MIXER,
 	[DDP_COMPONENT_MERGE5] = MT8195_MUTEX_MOD_DISP1_VPP_MERGE4,
+	[DDP_COMPONENT_DPI1] = MT8195_MUTEX_MOD_DISP1_DPI1,
 	[DDP_COMPONENT_DP_INTF1] = MT8195_MUTEX_MOD_DISP1_DP_INTF0,
+};
+
+static const unsigned long mt8195_one_path_2nd_mutex_mod[DDP_COMPONENT_ID_MAX] = {
+	[DDP_COMPONENT_ETHDR] = MT8195_MUTEX_MOD_DISP1_DISP_MIXER,
 };
 
 static const unsigned int mt2712_mutex_sof[DDP_MUTEX_SOF_MAX] = {
@@ -494,6 +501,8 @@ static const struct mtk_mutex_data mt8195_mutex_driver_data = {
 	.mutex_sof = mt8195_mutex_sof,
 	.mutex_mod_reg = MT8195_DISP_MUTEX0_MOD0,
 	.mutex_sof_reg = MT8195_DISP_MUTEX0_SOF,
+	.one_path_2nd_mutex_id = 5,
+	.one_path_2nd_mutex_mod = mt8195_one_path_2nd_mutex_mod,
 };
 
 struct mtk_mutex *mtk_mutex_get(struct device *dev)
@@ -602,12 +611,30 @@ void mtk_mutex_add_comp(struct mtk_mutex *mutex,
 			reg |= (mtx->data->mutex_mod[id] >> 32);
 			writel_relaxed(reg, mtx->regs + offset);
 		}
+
+		if (mtx->data->mutex_mod[id] <= BIT(31)) {
+			offset = DISP_REG_MUTEX_MOD(mtx->data->mutex_mod_reg,
+						mtx->data->one_path_2nd_mutex_id);
+			reg = readl_relaxed(mtx->regs + offset);
+			reg |= mtx->data->one_path_2nd_mutex_mod[id];
+			writel_relaxed(reg, mtx->regs + offset);
+		} else {
+			offset = DISP_REG_MUTEX_MOD2(mtx->data->one_path_2nd_mutex_id);
+			reg = readl_relaxed(mtx->regs + offset);
+			reg |= mtx->data->one_path_2nd_mutex_mod[id] >> 32;
+			writel_relaxed(reg, mtx->regs + offset);
+		}
 		return;
 	}
 
 	writel_relaxed(mtx->data->mutex_sof[sof_id],
 		       mtx->regs +
 		       DISP_REG_MUTEX_SOF(mtx->data->mutex_sof_reg, mutex->id));
+
+	writel_relaxed(mtx->data->mutex_sof[sof_id]|BIT(4),
+		       mtx->regs +
+		       DISP_REG_MUTEX_SOF(mtx->data->mutex_sof_reg,
+		       mtx->data->one_path_2nd_mutex_id));
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_add_comp);
 
@@ -634,6 +661,10 @@ void mtk_mutex_remove_comp(struct mtk_mutex *mutex,
 			       mtx->regs +
 			       DISP_REG_MUTEX_SOF(mtx->data->mutex_sof_reg,
 						  mutex->id));
+		writel_relaxed(MUTEX_SOF_SINGLE_MODE,
+			       mtx->regs +
+			       DISP_REG_MUTEX_SOF(mtx->data->mutex_sof_reg,
+						  mtx->data->one_path_2nd_mutex_id));
 		break;
 	default:
 		if (mtx->data->mutex_mod[id] <= BIT(31)) {
@@ -646,6 +677,19 @@ void mtk_mutex_remove_comp(struct mtk_mutex *mutex,
 			offset = DISP_REG_MUTEX_MOD2(mutex->id);
 			reg = readl_relaxed(mtx->regs + offset);
 			reg &= ~(mtx->data->mutex_mod[id] >> 32);
+			writel_relaxed(reg, mtx->regs + offset);
+		}
+
+		if (mtx->data->mutex_mod[id] <= BIT(31)) {
+			offset = DISP_REG_MUTEX_MOD(mtx->data->mutex_mod_reg,
+						    mtx->data->one_path_2nd_mutex_id);
+			reg = readl_relaxed(mtx->regs + offset);
+			reg &= ~mtx->data->one_path_2nd_mutex_mod[id];
+			writel_relaxed(reg, mtx->regs + offset);
+		} else {
+			offset = DISP_REG_MUTEX_MOD2(mtx->data->one_path_2nd_mutex_id);
+			reg = readl_relaxed(mtx->regs + offset);
+			reg &= ~(mtx->data->one_path_2nd_mutex_mod[id] >> 32);
 			writel_relaxed(reg, mtx->regs + offset);
 		}
 		break;
@@ -694,6 +738,7 @@ void mtk_mutex_enable(struct mtk_mutex *mutex)
 	WARN_ON(&mtx->mutex[mutex->id] != mutex);
 
 	writel(1, mtx->regs + DISP_REG_MUTEX_EN(mutex->id));
+	writel(1, mtx->regs + DISP_REG_MUTEX_EN(mtx->data->one_path_2nd_mutex_id));
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_enable);
 
@@ -719,6 +764,7 @@ void mtk_mutex_disable(struct mtk_mutex *mutex)
 	WARN_ON(&mtx->mutex[mutex->id] != mutex);
 
 	writel(0, mtx->regs + DISP_REG_MUTEX_EN(mutex->id));
+	writel(0, mtx->regs + DISP_REG_MUTEX_EN(mtx->data->one_path_2nd_mutex_id));
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_disable);
 
@@ -747,6 +793,14 @@ void mtk_mutex_acquire(struct mtk_mutex *mutex)
 	if (readl_poll_timeout_atomic(mtx->regs + DISP_REG_MUTEX(mutex->id),
 				      tmp, tmp & INT_MUTEX, 1, 10000))
 		pr_err("could not acquire mutex %d\n", mutex->id);
+
+	writel(1, mtx->regs + DISP_REG_MUTEX_EN(mtx->data->one_path_2nd_mutex_id));
+	writel(1, mtx->regs + DISP_REG_MUTEX(mtx->data->one_path_2nd_mutex_id));
+	if (readl_poll_timeout_atomic(mtx->regs +
+				DISP_REG_MUTEX(mtx->data->one_path_2nd_mutex_id),
+				tmp, tmp & INT_MUTEX, 1, 10000))
+		pr_debug("could not acquire second mutex %d\n",
+					mtx->data->one_path_2nd_mutex_id);
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_acquire);
 
@@ -756,6 +810,7 @@ void mtk_mutex_release(struct mtk_mutex *mutex)
 						 mutex[mutex->id]);
 
 	writel(0, mtx->regs + DISP_REG_MUTEX(mutex->id));
+	writel(0, mtx->regs + DISP_REG_MUTEX(mtx->data->one_path_2nd_mutex_id));
 }
 EXPORT_SYMBOL_GPL(mtk_mutex_release);
 
