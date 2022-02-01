@@ -393,7 +393,7 @@ static void cmdq_pkt_flush_cb(struct cmdq_cb_data data)
 	struct cmdq_flush_completion *cmplt;
 
 	cmplt = (struct cmdq_flush_completion *)data.data;
-	if (data.sta != CMDQ_CB_NORMAL)
+	if (data.sta != 0)
 		cmplt->err = true;
 	else
 		cmplt->err = false;
