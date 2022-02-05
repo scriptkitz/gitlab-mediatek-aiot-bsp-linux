@@ -2538,16 +2538,10 @@
 
 		mutex: disp_mutex0@1c016000 {
 			compatible = "mediatek,mt8195-disp-mutex";
-			reg = <0 0x1c016000 0 0x1000>,
-			      <0 0x1c101000 0 0x1000>;
-			reg-names = "vdo0_mutex","vdo1_mutex";
+			reg = <0 0x1c101000 0 0x1000>;
 			clocks = <&vdosys1 CLK_VDO1_DISP_MUTEX>;
 			power-domains = <&spm MT8195_POWER_DOMAIN_VDOSYS0>;
-			clock-names = "vdo1_mutex";
-			interrupts = <GIC_SPI 658 IRQ_TYPE_LEVEL_HIGH 0>,
-				     <GIC_SPI 494 IRQ_TYPE_LEVEL_HIGH 0>;
-			mediatek,gce-events = <CMDQ_EVENT_VDO0_DISP_STREAM_DONE_0>,
-					       <CMDQ_EVENT_VDO1_STREAM_DONE_ENG_0>;
+			mediatek,gce-events =  <CMDQ_EVENT_VDO1_STREAM_DONE_ENG_0>;
 		};
 
 		larb0: larb@1c018000 {
