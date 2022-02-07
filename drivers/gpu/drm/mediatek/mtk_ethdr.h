@@ -1,25 +1,39 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0 */
 /*
- * Copyright (c) 2021 MediaTek Inc.
+ * Copyright (c) 2019 MediaTek Inc.
  */
 
-#ifndef __MTK_ETHDR_H__
-#define __MTK_ETHDR_H__
+#ifndef __MTK_DISP_ETHDR_H__
+#define __MTK_DISP_ETHDR_H__
 
+#include <linux/uaccess.h>
 #include <drm/mediatek_drm.h>
 
-void mtk_ethdr_start(struct device *dev);
-void mtk_ethdr_stop(struct device *dev);
-int mtk_ethdr_clk_enable(struct device *dev);
-void mtk_ethdr_clk_disable(struct device *dev);
-void mtk_ethdr_config(struct device *dev, unsigned int w,
-		      unsigned int h, unsigned int vrefresh,
-		      unsigned int bpc, struct cmdq_pkt *cmdq_pkt);
-void mtk_ethdr_layer_config(struct device *dev, unsigned int idx,
-			    struct mtk_plane_state *state,
-			    struct cmdq_pkt *cmdq_pkt);
-void mtk_ethdr_enable_vblank(struct device *dev, void (*vblank_cb)(void *),
-			     void *vblank_cb_data);
-void mtk_ethdr_disable_vblank(struct device *dev);
+enum mtk_ethdr_comp_id {
+	ETHDR_DISP_MIXER,
+	ETHDR_VDO_FE0,
+	ETHDR_VDO_FE1,
+	ETHDR_GFX_FE0,
+	ETHDR_GFX_FE1,
+	ETHDR_VDO_BE,
+	ETHDR_ADL_DS,
+	ETHDR_ID_MAX
+};
+
+enum mtk_ethdr_async_id {
+	ETHDR_ASYNC_VDO_FE0,
+	ETHDR_ASYNC_VDO_FE1,
+	ETHDR_ASYNC_GFX_FE0,
+	ETHDR_ASYNC_GFX_FE1,
+	ETHDR_ASYNC_VDO_BE,
+	ETHDR_ASYNC_ID_MAX
+};
+
+void mtk_ethdr_layer_config(unsigned int idx,
+				 struct mtk_plane_state *state,
+				 struct cmdq_pkt *cmdq_pkt);
+void mtk_ethdr_layer_on(unsigned int idx, struct cmdq_pkt *cmdq_pkt);
+void mtk_ethdr_layer_off(unsigned int idx, struct cmdq_pkt *cmdq_pkt);
+
 #endif
 

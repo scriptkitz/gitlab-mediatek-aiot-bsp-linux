@@ -8,6 +8,7 @@ mediatek-drm-y := mtk_disp_aal.o \
 		  mtk_disp_ovl.o \
 		  mtk_disp_ovl_adaptor.o \
 		  mtk_disp_rdma.o \
+		  mtk_disp_dsc.o \
 		  mtk_drm_crtc.o \
 		  mtk_drm_ddp_comp.o \
 		  mtk_drm_drv.o \
@@ -15,6 +16,7 @@ mediatek-drm-y := mtk_disp_aal.o \
 		  mtk_drm_plane.o \
 		  mtk_dsi.o \
 		  mtk_dpi.o \
+		  mtk_panel_ext.o \
 		  mtk_ethdr.o \
 		  mtk_mdp_rdma.o
 
@@ -29,4 +31,5 @@ mediatek-drm-hdmi-objs := mtk_cec.o \
 
 obj-$(CONFIG_DRM_MEDIATEK_HDMI) += mediatek-drm-hdmi.o
 
-obj-$(CONFIG_MTK_DPTX_SUPPORT) += mtk_dp.o
+obj-$(CONFIG_MTK_DPTX_SUPPORT) += mtk_dp_intf.o \
+		 mtk_dp.o

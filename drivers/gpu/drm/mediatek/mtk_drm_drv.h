@@ -20,11 +20,18 @@ struct drm_fb_helper;
 struct drm_property;
 struct regmap;
 
+struct mtk_mmsys_route {
+	unsigned int route_len;
+	const enum mtk_ddp_comp_id *route_ddp;
+};
+
 struct mtk_mmsys_driver_data {
 	const enum mtk_ddp_comp_id *main_path;
 	unsigned int main_len;
 	const enum mtk_ddp_comp_id *ext_path;
 	unsigned int ext_len;
+	const struct mtk_mmsys_route *ext_conn_routes;
+	unsigned int ext_conn_routes_num;
 	const enum mtk_ddp_comp_id *third_path;
 	unsigned int third_len;
 
@@ -54,14 +61,16 @@ extern struct platform_driver mtk_disp_aal_driver;
 extern struct platform_driver mtk_disp_ccorr_driver;
 extern struct platform_driver mtk_disp_color_driver;
 extern struct platform_driver mtk_disp_gamma_driver;
-extern struct platform_driver mtk_disp_merge_driver;
-extern struct platform_driver mtk_disp_ovl_adaptor_driver;
 extern struct platform_driver mtk_disp_ovl_driver;
 extern struct platform_driver mtk_disp_rdma_driver;
+extern struct platform_driver mtk_disp_merge_driver;
+extern struct platform_driver mtk_disp_dsc_driver;
 extern struct platform_driver mtk_dpi_driver;
 extern struct platform_driver mtk_dp_driver;
 extern struct platform_driver mtk_dsi_driver;
+extern struct platform_driver mtk_dpintf_driver;
+extern struct platform_driver mtk_dp_tx_driver;
+extern struct platform_driver mtk_disp_pseudo_ovl_driver;
 extern struct platform_driver mtk_ethdr_driver;
-extern struct platform_driver mtk_mdp_rdma_driver;
 
 #endif /* MTK_DRM_DRV_H */
