@@ -238,7 +238,11 @@
 		soc_max {
 			polling-delay = <1000>; /* milliseconds */
 			polling-delay-passive = <1000>; /* milliseconds */
-			thermal-sensors = <&lvts 0>;
+			thermal-sensors = <&lvts 0 &lvts 1 &lvts 2 &lvts 3
+					   &lvts 4 &lvts 5 &lvts 6 &lvts 7
+					   &lvts 8 &lvts 9 &lvts 10 &lvts 11
+					   &lvts 12 &lvts 13 &lvts 14 &lvts 15
+					   &lvts 16>;
 			sustainable-power = <1500>;
 
 			trips {
