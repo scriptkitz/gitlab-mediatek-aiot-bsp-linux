@@ -147,14 +147,29 @@ static int vidioc_venc_s_ctrl(struct v4l2_ctrl *ctrl)
 		p->seq_hdr_mode = ctrl->val;
 		break;
 	case V4L2_CID_MPEG_VIDEO_H264_PROFILE:
-		mtk_v4l2_debug(2, "V4L2_CID_MPEG_VIDEO_H264_PROFILE val = %d",
+		if (ctrl->val == V4L2_MPEG_VIDEO_H264_PROFILE_EXTENDED ||
+			ctrl->val == V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE) {
+			mtk_v4l2_err("unsupported V4L2_CID_MPEG_VIDEO_H264_PROFILE val = %d",
 			       ctrl->val);
-		p->h264_profile = ctrl->val;
+			ret = -EINVAL;
+		}
+		else {
+			mtk_v4l2_debug(2, "V4L2_CID_MPEG_VIDEO_H264_PROFILE val = %d",
+			       ctrl->val);
+			p->h264_profile = ctrl->val;
+		}
 		break;
 	case V4L2_CID_MPEG_VIDEO_H264_LEVEL:
-		mtk_v4l2_debug(2, "V4L2_CID_MPEG_VIDEO_H264_LEVEL val = %d",
+		if (ctrl->val == V4L2_MPEG_VIDEO_H264_LEVEL_1B) {
+			mtk_v4l2_err("unsupported V4L2_CID_MPEG_VIDEO_H264_LEVEL val = %d",
 			       ctrl->val);
-		p->h264_level = ctrl->val;
+			ret = -EINVAL;
+		}
+		else {
+			mtk_v4l2_debug(2, "V4L2_CID_MPEG_VIDEO_H264_LEVEL val = %d",
+			       ctrl->val);
+			p->h264_level = ctrl->val;
+		}
 		break;
 	case V4L2_CID_MPEG_VIDEO_H264_I_PERIOD:
 		mtk_v4l2_debug(2, "V4L2_CID_MPEG_VIDEO_H264_I_PERIOD val = %d",
@@ -1669,12 +1684,21 @@ int mtk_vcodec_enc_ctrls_setup(struct mtk_vcodec_ctx *ctx)
 			V4L2_CID_MPEG_VIDEO_HEADER_MODE,
 			V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME,
 			0, V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME);
+	/*
+	 * H264. profile Constrained-baseline / Extended encoding is not supported.
+	 */
 	v4l2_ctrl_new_std_menu(handler, ops, V4L2_CID_MPEG_VIDEO_H264_PROFILE,
 			V4L2_MPEG_VIDEO_H264_PROFILE_HIGH,
-			0, V4L2_MPEG_VIDEO_H264_PROFILE_HIGH);
+			((1 << V4L2_MPEG_VIDEO_H264_PROFILE_EXTENDED) |
+			 (1 << V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE)),
+			V4L2_MPEG_VIDEO_H264_PROFILE_HIGH);
+	/*
+	 * H264. level 1B is not supported.
+	 */
 	v4l2_ctrl_new_std_menu(handler, ops, V4L2_CID_MPEG_VIDEO_H264_LEVEL,
 			V4L2_MPEG_VIDEO_H264_LEVEL_4_2,
-			0, V4L2_MPEG_VIDEO_H264_LEVEL_4_0);
+			(1 << V4L2_MPEG_VIDEO_H264_LEVEL_1B),
+			V4L2_MPEG_VIDEO_H264_LEVEL_4_0);
 	if (handler->error) {
 		mtk_v4l2_err("Init control handler fail %d",
 				handler->error);
