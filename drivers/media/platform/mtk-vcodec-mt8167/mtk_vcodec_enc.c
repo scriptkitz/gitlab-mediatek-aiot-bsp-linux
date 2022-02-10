@@ -122,8 +122,8 @@ static struct mtk_video_fmt mtk_video_formats_mt8167[] = {
 #define NUM_FORMATS_MT8167 ARRAY_SIZE(mtk_video_formats_mt8167)
 
 static const struct v4l2_frmsize_stepwise mtk_venc_framesizes = {
-	MTK_VENC_MIN_W, MTK_VENC_MAX_W, 16,
-	MTK_VENC_MIN_H, MTK_VENC_MAX_H, 16,
+	MTK_VENC_MIN_W, MTK_VENC_MAX_W, 8,
+	MTK_VENC_MIN_H, MTK_VENC_MAX_H, 8,
 };
 
 #define NUM_SUPPORTED_FRAMESIZE ARRAY_SIZE(mtk_venc_framesizes)
