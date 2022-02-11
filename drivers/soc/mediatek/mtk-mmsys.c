@@ -77,16 +77,10 @@ static const struct mtk_mmsys_driver_data mt8195_vdosys0_driver_data = {
 	.clk_driver = "clk-mt8195-vdo0",
 	.routes = mmsys_mt8195_routing_table,
 	.num_routes = ARRAY_SIZE(mmsys_mt8195_routing_table),
-};
-
-static const struct mtk_mmsys_driver_data mt8195_vdosys1_driver_data = {
-	.clk_driver = "clk-mt8195-vdo1",
-	.routes = mmsys_mt8195_routing_table,
-	.num_routes = ARRAY_SIZE(mmsys_mt8195_routing_table),
-	.config = mmsys_mt8195_config_table,
-	.num_configs = ARRAY_SIZE(mmsys_mt8195_config_table),
-	.sw_reset_start = MT8195_VDO1_SW0_RST_B,
-	.num_resets = 64,
+	.indep_sub_disp = true,
+	.clk_driver1 = "clk-mt8195-vdo1",
+	.indep_sub_disp_comp_len = ARRAY_SIZE(mmsys_mt8195_sub_disp_comp),
+	.indep_sub_disp_comp = mmsys_mt8195_sub_disp_comp,
 };
 
 static const struct mtk_mmsys_driver_data mt8365_mmsys_driver_data = {
@@ -97,6 +91,7 @@ static const struct mtk_mmsys_driver_data mt8365_mmsys_driver_data = {
 
 struct mtk_mmsys {
 	void __iomem *regs;
+	void __iomem *regs1;
 	const struct mtk_mmsys_driver_data *data;
 	spinlock_t lock; /* protects mmsys_sw_rst_b reg */
 	struct reset_controller_dev rcdev;
@@ -104,21 +99,48 @@ struct mtk_mmsys {
 	phys_addr_t addr;
 };
 
+static bool mtk_mmsys_comp_in_sub_disp(struct device *dev,
+	enum mtk_ddp_comp_id comp_id)
+{
+	int i;
+	struct mtk_mmsys *mmsys = dev_get_drvdata(dev);
+
+	if (mmsys->data->indep_sub_disp_comp_len) {
+		for (i = 0; i < mmsys->data->indep_sub_disp_comp_len; i++) {
+			if(mmsys->data->indep_sub_disp_comp[i] == comp_id)
+				return true;
+		}
+	}
+	return false;
+}
+
+static void __iomem * mtk_mmsys_get_comp_config_base(struct device *dev,
+                       enum mtk_ddp_comp_id comp_id)
+{
+	struct mtk_mmsys *mmsys = dev_get_drvdata(dev);
+
+	if (mtk_mmsys_comp_in_sub_disp(dev, comp_id))
+		return mmsys->regs1;
+	else
+		return mmsys->regs;
+}
+
 void mtk_mmsys_ddp_connect(struct device *dev,
 			   enum mtk_ddp_comp_id cur,
 			   enum mtk_ddp_comp_id next)
 {
 	struct mtk_mmsys *mmsys = dev_get_drvdata(dev);
 	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
+	void __iomem *reg_base = mtk_mmsys_get_comp_config_base(dev, cur);
 	u32 reg;
 	int i;
 
 	for (i = 0; i < mmsys->data->num_routes; i++)
 		if (cur == routes[i].from_comp && next == routes[i].to_comp) {
-			reg = readl_relaxed(mmsys->regs + routes[i].addr);
+			reg = readl_relaxed(reg_base + routes[i].addr);
 			reg &= ~routes[i].mask;
 			reg |= routes[i].val;
-			writel_relaxed(reg, mmsys->regs + routes[i].addr);
+			writel_relaxed(reg, reg_base + routes[i].addr);
 		}
 }
 EXPORT_SYMBOL_GPL(mtk_mmsys_ddp_connect);
@@ -129,14 +151,15 @@ void mtk_mmsys_ddp_disconnect(struct device *dev,
 {
 	struct mtk_mmsys *mmsys = dev_get_drvdata(dev);
 	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
+	void __iomem *reg_base = mtk_mmsys_get_comp_config_base(dev, cur);
 	u32 reg;
 	int i;
 
 	for (i = 0; i < mmsys->data->num_routes; i++)
 		if (cur == routes[i].from_comp && next == routes[i].to_comp) {
-			reg = readl_relaxed(mmsys->regs + routes[i].addr);
+			reg = readl_relaxed(reg_base + routes[i].addr);
 			reg &= ~routes[i].mask;
-			writel_relaxed(reg, mmsys->regs + routes[i].addr);
+			writel_relaxed(reg, reg_base + routes[i].addr);
 		}
 }
 EXPORT_SYMBOL_GPL(mtk_mmsys_ddp_disconnect);
@@ -386,6 +409,15 @@ static int mtk_mmsys_probe(struct platform_device *pdev)
 	mmsys->data = of_device_get_match_data(&pdev->dev);
 	spin_lock_init(&mmsys->lock);
 
+	if (mmsys->data->indep_sub_disp) {
+		mmsys->regs1 = devm_platform_ioremap_resource(pdev, 1);
+		if (IS_ERR(mmsys->regs1)) {
+			ret = PTR_ERR(mmsys->regs1);
+			dev_err(dev, "Failed to ioremap mmsys registers 1: %d\n", ret);
+			return PTR_ERR(mmsys->regs1);
+		}
+	}
+
 	mmsys->rcdev.owner = THIS_MODULE;
 	mmsys->rcdev.nr_resets = mmsys->data->num_resets;
 	mmsys->rcdev.ops = &mtk_mmsys_reset_ops;
@@ -468,12 +500,8 @@ static const struct of_device_id of_match_mtk_mmsys[] = {
 		.data = &mt8192_mmsys_driver_data,
 	},
 	{
-		.compatible = "mediatek,mt8195-vdosys0",
+		.compatible = "mediatek,mt8195-vdosys",
 		.data = &mt8195_vdosys0_driver_data,
-	},
-	{
-		.compatible = "mediatek,mt8195-vdosys1",
-		.data = &mt8195_vdosys1_driver_data,
 	},
 	{
 		.compatible = "mediatek,mt8365-mmsys",

@@ -106,6 +106,10 @@ struct mtk_mmsys_driver_data {
 	const unsigned int num_configs;
 	u32 sw_reset_start;
 	u32 num_resets;
+	bool indep_sub_disp;
+	const char *clk_driver1;
+	const enum mtk_ddp_comp_id *indep_sub_disp_comp;
+	unsigned int indep_sub_disp_comp_len;
 };
 
 /*
