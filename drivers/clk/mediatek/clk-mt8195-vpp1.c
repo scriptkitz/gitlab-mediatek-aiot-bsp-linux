@@ -84,6 +84,28 @@ static const struct mtk_gate vpp1_clks[] = {
 	GATE_VPP1_1(CLK_VPP1_VPP_SPLIT_26M, "vpp1_vpp_split_26m", "clk26m", 26),
 };
 
+static int clk_mt8195_vpp1_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct device_node *node = dev->parent->of_node;
+	struct clk_onecell_data *clk_data;
+
+	clk_data = mtk_alloc_clk_data(ARRAY_SIZE(vpp1_clks));
+
+	mtk_clk_register_gates(node, vpp1_clks, ARRAY_SIZE(vpp1_clks),
+			clk_data);
+
+	return of_clk_add_provider(node, of_clk_src_onecell_get, clk_data);
+}
+
+static struct platform_driver clk_mt8195_vpp1_drv = {
+	.probe = clk_mt8195_vpp1_probe,
+	.driver = {
+		.name = "clk-mt8195-vpp1"
+	},
+};
+
+#if 0
 static const struct mtk_clk_desc vpp1_desc = {
 	.clks = vpp1_clks,
 	.num_clks = ARRAY_SIZE(vpp1_clks),
@@ -105,4 +127,5 @@ static struct platform_driver clk_mt8195_vpp1_drv = {
 		.of_match_table = of_match_clk_mt8195_vpp1,
 	},
 };
+#endif
 builtin_platform_driver(clk_mt8195_vpp1_drv);

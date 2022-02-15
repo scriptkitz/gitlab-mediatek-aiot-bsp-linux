@@ -7,7 +7,6 @@
 #define _MTK_DRM_GEM_H_
 
 #include <drm/drm_gem.h>
-#include <uapi/drm/mediatek_drm.h>
 
 /*
  * mtk drm buffer structure.

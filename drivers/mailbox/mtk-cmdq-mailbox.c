@@ -36,6 +36,7 @@
 #define CMDQ_THR_END_ADDR		0x24
 #define CMDQ_THR_WAIT_TOKEN		0x30
 #define CMDQ_THR_PRIORITY		0x40
+#define CMDQ_THR_INSTN_TIMEOUT_CYCLES	0x50
 
 #define GCE_GCTL_VALUE			0x48
 
@@ -53,6 +54,15 @@
 
 #define CMDQ_JUMP_BY_OFFSET		0x10000000
 #define CMDQ_JUMP_BY_PA			0x10000001
+
+/*
+ * instruction time-out
+ * cycles to issue instruction time-out interrupt for wait and poll instructions
+ * GCE axi_clock 156MHz
+ * 1 cycle = 6.41ns
+ * instruction time out 2^22*2*6.41ns = 53ms
+ */
+#define CMDQ_INSTN_TIMEOUT_CYCLES	22
 
 struct cmdq_thread {
 	struct mbox_chan	*chan;
@@ -81,6 +91,7 @@ struct cmdq {
 	u8			shift_pa;
 	bool			control_by_sw;
 	u32			gce_num;
+	spinlock_t		lock;	/* for gce clock */
 };
 
 struct gce_plat {
@@ -97,6 +108,38 @@ u8 cmdq_get_shift_pa(struct mbox_chan *chan)
 	return cmdq->shift_pa;
 }
 EXPORT_SYMBOL(cmdq_get_shift_pa);
+
+static void cmdq_init(struct cmdq *cmdq)
+{
+	int i;
+
+	writel(CMDQ_THR_ACTIVE_SLOT_CYCLES, cmdq->base + CMDQ_THR_SLOT_CYCLES);
+	for (i = 0; i <= CMDQ_MAX_EVENT; i++)
+		writel(i, cmdq->base + CMDQ_SYNC_TOKEN_UPDATE);
+}
+
+static void cmdq_clk_enable(struct cmdq *cmdq)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&cmdq->lock, flags);
+
+	WARN_ON(clk_bulk_enable(cmdq->gce_num, cmdq->clocks));
+	cmdq_init(cmdq);
+
+	spin_unlock_irqrestore(&cmdq->lock, flags);
+}
+
+static void cmdq_clk_disable(struct cmdq *cmdq)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&cmdq->lock, flags);
+
+	clk_bulk_disable(cmdq->gce_num, cmdq->clocks);
+
+	spin_unlock_irqrestore(&cmdq->lock, flags);
+}
 
 static int cmdq_thread_suspend(struct cmdq *cmdq, struct cmdq_thread *thread)
 {
@@ -121,19 +164,6 @@ static int cmdq_thread_suspend(struct cmdq *cmdq, struct cmdq_thread *thread)
 static void cmdq_thread_resume(struct cmdq_thread *thread)
 {
 	writel(CMDQ_THR_RESUME, thread->base + CMDQ_THR_SUSPEND_TASK);
-}
-
-static void cmdq_init(struct cmdq *cmdq)
-{
-	int i;
-
-	WARN_ON(clk_bulk_enable(cmdq->gce_num, cmdq->clocks));
-	if (cmdq->control_by_sw)
-		writel(0x7, cmdq->base + GCE_GCTL_VALUE);
-	writel(CMDQ_THR_ACTIVE_SLOT_CYCLES, cmdq->base + CMDQ_THR_SLOT_CYCLES);
-	for (i = 0; i <= CMDQ_MAX_EVENT; i++)
-		writel(i, cmdq->base + CMDQ_SYNC_TOKEN_UPDATE);
-	clk_bulk_disable(cmdq->gce_num, cmdq->clocks);
 }
 
 static int cmdq_thread_reset(struct cmdq *cmdq, struct cmdq_thread *thread)
@@ -190,18 +220,15 @@ static bool cmdq_thread_is_in_wfe(struct cmdq_thread *thread)
 	return readl(thread->base + CMDQ_THR_WAIT_TOKEN) & CMDQ_THR_IS_WAITING;
 }
 
-static void cmdq_task_exec_done(struct cmdq_task *task, int sta)
+static void cmdq_task_exec_done(struct cmdq_task *task, enum cmdq_cb_status sta)
 {
 	struct cmdq_task_cb *cb = &task->pkt->async_cb;
 	struct cmdq_cb_data data;
 
+	WARN_ON(cb->cb == (cmdq_async_flush_cb)NULL);
 	data.sta = sta;
 	data.data = cb->data;
-	data.pkt = task->pkt;
-	if (cb->cb)
-		cb->cb(data);
-
-	mbox_chan_received_data(task->thread->chan, &data);
+	cb->cb(data);
 
 	list_del(&task->list_entry);
 }
@@ -257,10 +284,10 @@ static void cmdq_thread_irq_handler(struct cmdq *cmdq,
 			curr_task = task;
 
 		if (!curr_task || curr_pa == task_end_pa - CMDQ_INST_SIZE) {
-			cmdq_task_exec_done(task, 0);
+			cmdq_task_exec_done(task, CMDQ_CB_NORMAL);
 			kfree(task);
 		} else if (err) {
-			cmdq_task_exec_done(task, -ENOEXEC);
+			cmdq_task_exec_done(task, CMDQ_CB_ERROR);
 			cmdq_task_handle_error(curr_task);
 			kfree(task);
 		}
@@ -271,7 +298,7 @@ static void cmdq_thread_irq_handler(struct cmdq *cmdq,
 
 	if (list_empty(&thread->task_busy_list)) {
 		cmdq_thread_disable(cmdq, thread);
-		clk_bulk_disable(cmdq->gce_num, cmdq->clocks);
+		cmdq_clk_disable(cmdq);
 	}
 }
 
@@ -360,7 +387,7 @@ static int cmdq_mbox_send_data(struct mbox_chan *chan, void *data)
 	task->pkt = pkt;
 
 	if (list_empty(&thread->task_busy_list)) {
-		WARN_ON(clk_bulk_enable(cmdq->gce_num, cmdq->clocks));
+		cmdq_clk_enable(cmdq);
 
 		/*
 		 * The thread reset will clear thread related register to 0,
@@ -375,11 +402,13 @@ static int cmdq_mbox_send_data(struct mbox_chan *chan, void *data)
 		writel((task->pa_base + pkt->cmd_buf_size) >> cmdq->shift_pa,
 		       thread->base + CMDQ_THR_END_ADDR);
 
+		writel(CMDQ_INSTN_TIMEOUT_CYCLES, thread->base + CMDQ_THR_INSTN_TIMEOUT_CYCLES);
 		writel(thread->priority, thread->base + CMDQ_THR_PRIORITY);
 		writel(CMDQ_THR_IRQ_EN, thread->base + CMDQ_THR_IRQ_ENABLE);
 		writel(CMDQ_THR_ENABLED, thread->base + CMDQ_THR_ENABLE_TASK);
 	} else {
-		WARN_ON(cmdq_thread_suspend(cmdq, thread) < 0);
+		/* no warn on here to prevent slow down cpu */
+		cmdq_thread_suspend(cmdq, thread);
 		curr_pa = readl(thread->base + CMDQ_THR_CURR_ADDR) <<
 			cmdq->shift_pa;
 		end_pa = readl(thread->base + CMDQ_THR_END_ADDR) <<
@@ -428,13 +457,12 @@ static void cmdq_mbox_shutdown(struct mbox_chan *chan)
 
 	list_for_each_entry_safe(task, tmp, &thread->task_busy_list,
 				 list_entry) {
-		cmdq_task_exec_done(task, -ECONNABORTED);
+		cmdq_task_exec_done(task, CMDQ_CB_ERROR);
 		kfree(task);
 	}
 
 	cmdq_thread_disable(cmdq, thread);
-	clk_bulk_disable(cmdq->gce_num, cmdq->clocks);
-
+	cmdq_clk_disable(cmdq);
 done:
 	/*
 	 * The thread->task_busy_list empty means thread already disable. The
@@ -466,21 +494,18 @@ static int cmdq_mbox_flush(struct mbox_chan *chan, unsigned long timeout)
 	list_for_each_entry_safe(task, tmp, &thread->task_busy_list,
 				 list_entry) {
 		cb = &task->pkt->async_cb;
-		data.sta = -ECONNABORTED;
-		data.data = cb->data;
-		data.pkt = task->pkt;
-		if (cb->cb)
+		if (cb->cb) {
+			data.sta = CMDQ_CB_ERROR;
+			data.data = cb->data;
 			cb->cb(data);
-
-		mbox_chan_received_data(task->thread->chan, &data);
+		}
 		list_del(&task->list_entry);
 		kfree(task);
 	}
 
 	cmdq_thread_resume(thread);
 	cmdq_thread_disable(cmdq, thread);
-	clk_bulk_disable(cmdq->gce_num, cmdq->clocks);
-
+	cmdq_clk_disable(cmdq);
 out:
 	spin_unlock_irqrestore(&thread->chan->lock, flags);
 	return 0;
@@ -524,6 +549,7 @@ static struct mbox_chan *cmdq_xlate(struct mbox_controller *mbox,
 static int cmdq_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	struct resource *res;
 	struct cmdq *cmdq;
 	int err, i;
 	struct gce_plat *plat_data;
@@ -537,9 +563,12 @@ static int cmdq_probe(struct platform_device *pdev)
 	if (!cmdq)
 		return -ENOMEM;
 
-	cmdq->base = devm_platform_ioremap_resource(pdev, 0);
-	if (IS_ERR(cmdq->base))
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+	cmdq->base = devm_ioremap_resource(dev, res);
+	if (IS_ERR(cmdq->base)) {
+		dev_err(dev, "failed to ioremap gce\n");
 		return PTR_ERR(cmdq->base);
+	}
 
 	cmdq->irq = platform_get_irq(pdev, 0);
 	if (cmdq->irq < 0)
@@ -573,11 +602,8 @@ static int cmdq_probe(struct platform_device *pdev)
 				cmdq->clocks[alias_id].id = clk_names[alias_id];
 				cmdq->clocks[alias_id].clk = of_clk_get(node, 0);
 				if (IS_ERR(cmdq->clocks[alias_id].clk)) {
-					of_node_put(node);
-					return dev_err_probe(dev,
-							     PTR_ERR(cmdq->clocks[alias_id].clk),
-							     "failed to get gce clk: %d\n",
-							     alias_id);
+					dev_err(dev, "failed to get gce clk: %d\n", alias_id);
+					return PTR_ERR(cmdq->clocks[alias_id].clk);
 				}
 			}
 		}
@@ -585,8 +611,8 @@ static int cmdq_probe(struct platform_device *pdev)
 		cmdq->clocks[alias_id].id = clk_name;
 		cmdq->clocks[alias_id].clk = devm_clk_get(&pdev->dev, clk_name);
 		if (IS_ERR(cmdq->clocks[alias_id].clk)) {
-			return dev_err_probe(dev, PTR_ERR(cmdq->clocks[alias_id].clk),
-					     "failed to get gce clk\n");
+			dev_err(dev, "failed to get gce clk\n");
+			return PTR_ERR(cmdq->clocks[alias_id].clk);
 		}
 	}
 
@@ -626,7 +652,11 @@ static int cmdq_probe(struct platform_device *pdev)
 
 	WARN_ON(clk_bulk_prepare(cmdq->gce_num, cmdq->clocks));
 
+	spin_lock_init(&cmdq->lock);
+
+	cmdq_clk_enable(cmdq);
 	cmdq_init(cmdq);
+	cmdq_clk_disable(cmdq);
 
 	return 0;
 }
@@ -661,13 +691,13 @@ static const struct gce_plat gce_plat_v5 = {
 	.thread_nr = 24,
 	.shift = 3,
 	.control_by_sw = true,
-	.gce_num = 1
+	.gce_num = 2
 };
 
 static const struct gce_plat gce_plat_v6 = {
 	.thread_nr = 24,
 	.shift = 3,
-	.control_by_sw = true,
+	.control_by_sw = false,
 	.gce_num = 2
 };
 

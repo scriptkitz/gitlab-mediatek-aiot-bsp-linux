@@ -131,24 +131,10 @@ free_vdo1_data:
 	return r;
 }
 
-static const struct mtk_clk_desc vdo1_desc = {
-	.clks = vdo1_clks,
-	.num_clks = ARRAY_SIZE(vdo1_clks),
-};
-
-static const struct of_device_id of_match_clk_mt8195_vdo1[] = {
-	{
-		.compatible = "mediatek,mt8195-vdosys1",
-		.data = &vdo1_desc,
-	}, {
-	}
-};
-
 static struct platform_driver clk_mt8195_vdo1_drv = {
-	.probe = mtk_clk_simple_probe,
+	.probe = clk_mt8195_vdo1_probe,
 	.driver = {
 		.name = "clk-mt8195-vdo1",
-		.of_match_table = of_match_clk_mt8195_vdo1,
 	},
 };
 builtin_platform_driver(clk_mt8195_vdo1_drv);

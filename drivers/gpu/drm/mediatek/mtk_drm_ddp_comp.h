@@ -18,29 +18,27 @@ struct mtk_plane_state;
 struct drm_crtc_state;
 
 enum mtk_ddp_comp_type {
-	MTK_DISP_OVL,
-	MTK_DISP_OVL_2L,
-  MTK_DISP_OVL_ADAPTOR,
-	MTK_DISP_RDMA,
-	MTK_DISP_WDMA,
-	MTK_DISP_COLOR,
-	MTK_DISP_CCORR,
-	MTK_DISP_DITHER,
 	MTK_DISP_AAL,
+	MTK_DISP_BLS,
+	MTK_DISP_CCORR,
+	MTK_DISP_COLOR,
+	MTK_DISP_DITHER,
+	MTK_DISP_DSC,
+	MTK_DISP_DPTX,
 	MTK_DISP_GAMMA,
-	MTK_DISP_UFOE,
-	MTK_DSI,
-	MTK_DPI,
-	MTK_DISP_PWM,
+	MTK_DISP_MERGE,
 	MTK_DISP_MUTEX,
 	MTK_DISP_OD,
-	MTK_DISP_BLS,
-	MTK_DISP_MERGE,
-	MTK_DISP_DSC,
+	MTK_DISP_OVL,
+	MTK_DISP_OVL_2L,
+	MTK_DISP_OVL_ADAPTOR,
+	MTK_DISP_PWM,
+	MTK_DISP_RDMA,
+	MTK_DISP_UFOE,
+	MTK_DISP_WDMA,
 	MTK_DP_INTF,
-	MTK_DISP_DPTX,
-	MTK_DISP_PSEUDO_OVL,
-	MTK_DISP_ETHDR,
+	MTK_DPI,
+	MTK_DSI,
 	MTK_DDP_COMP_TYPE_MAX,
 };
 
@@ -79,7 +77,6 @@ struct mtk_ddp_comp {
 	struct device *dev;
 	int irq;
 	enum mtk_ddp_comp_id id;
-	struct mtk_drm_crtc *mtk_crtc;
 	const struct mtk_ddp_comp_funcs *funcs;
 	int encoder_index;
 };
@@ -119,24 +116,18 @@ static inline void mtk_ddp_comp_stop(struct mtk_ddp_comp *comp)
 		comp->funcs->stop(comp->dev);
 }
 
-static inline bool mtk_ddp_comp_enable_vblank(struct mtk_ddp_comp *comp,
+static inline void mtk_ddp_comp_enable_vblank(struct mtk_ddp_comp *comp,
 					      void (*vblank_cb)(void *),
 					      void *vblank_cb_data)
 {
-	if (comp->funcs && comp->funcs->enable_vblank) {
+	if (comp->funcs && comp->funcs->enable_vblank)
 		comp->funcs->enable_vblank(comp->dev, vblank_cb, vblank_cb_data);
-		return true;
-	}
-	return false;
 }
 
-static inline bool mtk_ddp_comp_disable_vblank(struct mtk_ddp_comp *comp)
+static inline void mtk_ddp_comp_disable_vblank(struct mtk_ddp_comp *comp)
 {
-	if (comp->funcs && comp->funcs->disable_vblank) {
+	if (comp->funcs && comp->funcs->disable_vblank)
 		comp->funcs->disable_vblank(comp->dev);
-		return true;
-	}
-	return false;
 }
 
 static inline

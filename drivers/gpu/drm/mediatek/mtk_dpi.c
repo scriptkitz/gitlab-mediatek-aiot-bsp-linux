@@ -30,7 +30,7 @@
 #include "mtk_disp_drv.h"
 #include "mtk_dpi_regs.h"
 #include "mtk_drm_ddp_comp.h"
-#include "mtk_mt8195_hdmi.h"
+#include "mediatek_v2/mtk_hdmi.h"
 
 enum mtk_dpi_out_bit_num {
 	MTK_DPI_OUT_BIT_NUM_8BITS,
@@ -144,17 +144,6 @@ struct mtk_dpi_conf {
 	bool edge_sel_en;
 	const u32 *output_fmts;
 	u32 num_output_fmts;
-	bool is_ck_de_pol;
-	bool is_dpintf;
-	bool csc_support;
-	bool swap_input_support;
-	// Mask used for HWIDTH, HPORCH, VSYNC_WIDTH and VSYNC_PORCH (no shift)
-	u32 dimension_mask;
-	// Mask used for HSIZE and VSIZE (no shift)
-	u32 hvsize_mask;
-	u32 channel_swap_shift;
-	u32 yuv422_en_bit;
-	const struct mtk_dpi_yc_limit *limit;
 };
 
 struct mtk_dpi *mtk_global_dpi;
@@ -184,12 +173,12 @@ static void mtk_dpi_disable(struct mtk_dpi *dpi)
 static void mtk_dpi_config_hsync(struct mtk_dpi *dpi,
 				 struct mtk_dpi_sync_param *sync)
 {
-	mtk_dpi_mask(dpi, DPI_TGEN_HWIDTH, sync->sync_width << HPW,
-		     dpi->conf->dimension_mask << HPW);
-	mtk_dpi_mask(dpi, DPI_TGEN_HPORCH, sync->back_porch << HBP,
-		     dpi->conf->dimension_mask << HBP);
+	mtk_dpi_mask(dpi, DPI_TGEN_HWIDTH,
+		     sync->sync_width << HPW, HPW_MASK);
+	mtk_dpi_mask(dpi, DPI_TGEN_HPORCH,
+		     sync->back_porch << HBP, HBP_MASK);
 	mtk_dpi_mask(dpi, DPI_TGEN_HPORCH, sync->front_porch << HFP,
-		     dpi->conf->dimension_mask << HFP);
+		     HFP_MASK);
 }
 
 static void mtk_dpi_config_vsync(struct mtk_dpi *dpi,
@@ -197,17 +186,17 @@ static void mtk_dpi_config_vsync(struct mtk_dpi *dpi,
 				 u32 width_addr, u32 porch_addr)
 {
 	mtk_dpi_mask(dpi, width_addr,
+		     sync->sync_width << VSYNC_WIDTH_SHIFT,
+		     VSYNC_WIDTH_MASK);
+	mtk_dpi_mask(dpi, width_addr,
 		     sync->shift_half_line << VSYNC_HALF_LINE_SHIFT,
 		     VSYNC_HALF_LINE_MASK);
-	mtk_dpi_mask(dpi, width_addr,
-		     sync->sync_width << VSYNC_WIDTH_SHIFT,
-		     dpi->conf->dimension_mask << VSYNC_WIDTH_SHIFT);
 	mtk_dpi_mask(dpi, porch_addr,
 		     sync->back_porch << VSYNC_BACK_PORCH_SHIFT,
-		     dpi->conf->dimension_mask << VSYNC_BACK_PORCH_SHIFT);
+		     VSYNC_BACK_PORCH_MASK);
 	mtk_dpi_mask(dpi, porch_addr,
 		     sync->front_porch << VSYNC_FRONT_PORCH_SHIFT,
-		     dpi->conf->dimension_mask << VSYNC_FRONT_PORCH_SHIFT);
+		     VSYNC_FRONT_PORCH_MASK);
 }
 
 static void mtk_dpi_config_vsync_lodd(struct mtk_dpi *dpi,
@@ -241,20 +230,13 @@ static void mtk_dpi_config_pol(struct mtk_dpi *dpi,
 			       struct mtk_dpi_polarities *dpi_pol)
 {
 	unsigned int pol;
-	unsigned int mask;
 
-	mask = HSYNC_POL | VSYNC_POL;
-	pol = (dpi_pol->hsync_pol == MTK_DPI_POLARITY_RISING ? 0 : HSYNC_POL) |
+	pol = (dpi_pol->ck_pol == MTK_DPI_POLARITY_RISING ? 0 : CK_POL) |
+	      (dpi_pol->de_pol == MTK_DPI_POLARITY_RISING ? 0 : DE_POL) |
+	      (dpi_pol->hsync_pol == MTK_DPI_POLARITY_RISING ? 0 : HSYNC_POL) |
 	      (dpi_pol->vsync_pol == MTK_DPI_POLARITY_RISING ? 0 : VSYNC_POL);
-	if (dpi->conf->is_ck_de_pol) {
-		mask |= CK_POL | DE_POL;
-		pol |= (dpi_pol->ck_pol == MTK_DPI_POLARITY_RISING ?
-			0 : CK_POL) |
-		       (dpi_pol->de_pol == MTK_DPI_POLARITY_RISING ?
-			0 : DE_POL);
-	}
-
-	mtk_dpi_mask(dpi, DPI_OUTPUT_SETTING, pol, mask);
+	mtk_dpi_mask(dpi, DPI_OUTPUT_SETTING, pol,
+		     CK_POL | DE_POL | HSYNC_POL | VSYNC_POL);
 }
 
 static void mtk_dpi_config_3d(struct mtk_dpi *dpi, bool en_3d)
@@ -279,16 +261,13 @@ static void mtk_dpi_config_output_1t1p(struct mtk_dpi *dpi, bool output_1t1p)
 
 static void mtk_dpi_config_fb_size(struct mtk_dpi *dpi, u32 width, u32 height)
 {
-	mtk_dpi_mask(dpi, DPI_SIZE, width << HSIZE,
-		     dpi->conf->hvsize_mask << HSIZE);
-	mtk_dpi_mask(dpi, DPI_SIZE, height << VSIZE,
-		     dpi->conf->hvsize_mask << VSIZE);
+	mtk_dpi_mask(dpi, DPI_SIZE, width << HSIZE, HSIZE_MASK);
+	mtk_dpi_mask(dpi, DPI_SIZE, height << VSIZE, VSIZE_MASK);
 }
 
-static void mtk_dpi_config_channel_limit(struct mtk_dpi *dpi)
+static void mtk_dpi_config_channel_limit(struct mtk_dpi *dpi,
+					 struct mtk_dpi_yc_limit *limit)
 {
-	const struct mtk_dpi_yc_limit *limit = dpi->conf->limit;
-
 	mtk_dpi_mask(dpi, DPI_Y_LIMIT, limit->y_bottom << Y_LIMINT_BOT,
 		     Y_LIMINT_BOT_MASK);
 	mtk_dpi_mask(dpi, DPI_Y_LIMIT, limit->y_top << Y_LIMINT_TOP,
@@ -383,14 +362,12 @@ static void mtk_dpi_config_channel_swap(struct mtk_dpi *dpi,
 		break;
 	}
 
-	mtk_dpi_mask(dpi, DPI_OUTPUT_SETTING, val << CH_SWAP,
-		     CH_SWAP_MASK << dpi->conf->channel_swap_shift);
+	mtk_dpi_mask(dpi, DPI_OUTPUT_SETTING, val << CH_SWAP, CH_SWAP_MASK);
 }
 
 static void mtk_dpi_config_yuv422_enable(struct mtk_dpi *dpi, bool enable)
 {
-	mtk_dpi_mask(dpi, DPI_CON, enable ? dpi->conf->yuv422_en_bit : 0,
-		     dpi->conf->yuv422_en_bit);
+	mtk_dpi_mask(dpi, DPI_CON, enable ? YUV422_EN : 0, YUV422_EN);
 }
 
 static void mtk_dpi_config_csc_enable(struct mtk_dpi *dpi, bool enable)
@@ -435,27 +412,91 @@ static void mtk_dpi_config_color_format(struct mtk_dpi *dpi,
 	if ((format == MTK_DPI_COLOR_FORMAT_YCBCR_444) ||
 	    (format == MTK_DPI_COLOR_FORMAT_YCBCR_444_FULL)) {
 		mtk_dpi_config_yuv422_enable(dpi, false);
-		if (dpi->conf->csc_support)
-			mtk_dpi_config_csc_enable(dpi, true);
-		if (dpi->conf->swap_input_support)
-			mtk_dpi_config_swap_input(dpi, false);
+		mtk_dpi_config_csc_enable(dpi, true);
+		mtk_dpi_config_swap_input(dpi, false);
 		mtk_dpi_config_channel_swap(dpi, MTK_DPI_OUT_CHANNEL_SWAP_BGR);
 	} else if ((format == MTK_DPI_COLOR_FORMAT_YCBCR_422) ||
 		   (format == MTK_DPI_COLOR_FORMAT_YCBCR_422_FULL)) {
 		mtk_dpi_config_yuv422_enable(dpi, true);
-		if (dpi->conf->csc_support)
-			mtk_dpi_config_csc_enable(dpi, true);
-		if (dpi->conf->swap_input_support)
-			mtk_dpi_config_swap_input(dpi, true);
+		mtk_dpi_config_csc_enable(dpi, true);
+		mtk_dpi_config_swap_input(dpi, true);
 		mtk_dpi_config_channel_swap(dpi, MTK_DPI_OUT_CHANNEL_SWAP_RGB);
 	} else {
 		mtk_dpi_config_yuv422_enable(dpi, false);
-		if (dpi->conf->csc_support)
-			mtk_dpi_config_csc_enable(dpi, false);
-		if (dpi->conf->swap_input_support)
-			mtk_dpi_config_swap_input(dpi, false);
+		mtk_dpi_config_csc_enable(dpi, false);
+		mtk_dpi_config_swap_input(dpi, false);
 		mtk_dpi_config_channel_swap(dpi, MTK_DPI_OUT_CHANNEL_SWAP_RGB);
 	}
+}
+
+static void mtk_dpi_get_output_format(struct mtk_dpi *dpi)
+{
+	enum hdmi_colorspace colorspace;
+	enum hdmi_colorimetry colorimtery;
+	enum hdmi_extended_colorimetry extended_colorimetry;
+	enum hdmi_quantization_range quantization_range;
+	enum hdmi_ycc_quantization_range ycc_quantization_range;
+
+	pr_notice("%s\n", __func__);
+
+#if 0
+	if (dpi->encoder.bridge == NULL) {
+		pr_notice("ERROR: %s: cannot get bridge\n", __func__);
+		return;
+	}
+#endif
+
+	if (dpi->bypass_matrix != true) {
+		get_hdmi_colorspace_colorimetry(&dpi->bridge,
+			&colorspace, &colorimtery, &extended_colorimetry,
+			&quantization_range, &ycc_quantization_range);
+
+		if (colorspace == HDMI_COLORSPACE_RGB) {
+			if ((quantization_range == HDMI_QUANTIZATION_RANGE_DEFAULT) ||
+				(quantization_range == HDMI_QUANTIZATION_RANGE_LIMITED)) {
+				dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_CERGB;
+				//limited RGB
+			} else if (quantization_range == HDMI_QUANTIZATION_RANGE_FULL) {
+				dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_RGB;
+				//full RGB
+			} else {
+				pr_notice("ERROR: %s: unknown RGB quantization\n", __func__);
+				dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_CERGB;
+			}
+		} else if ((colorspace == HDMI_COLORSPACE_YUV422) ||
+			(colorspace == HDMI_COLORSPACE_YUV444) ||
+			(colorspace == HDMI_COLORSPACE_YUV420)) {
+			if (colorimtery == HDMI_COLORIMETRY_ITU_601) {
+				if (ycc_quantization_range == HDMI_YCC_QUANTIZATION_RANGE_LIMITED)
+					dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_BT601;
+				else
+					dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_JPEG;
+			} else if (colorimtery == HDMI_COLORIMETRY_ITU_709) {
+				if (ycc_quantization_range == HDMI_YCC_QUANTIZATION_RANGE_LIMITED)
+					dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_BT709;
+				else
+					dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_FULL709;
+			} else if ((colorimtery == HDMI_COLORIMETRY_EXTENDED) &&
+				(extended_colorimetry == HDMI_EXTENDED_COLORIMETRY_BT2020)) {
+				if (ycc_quantization_range == HDMI_YCC_QUANTIZATION_RANGE_LIMITED)
+					dpi->out_format =
+					MTK_DPI_INT_MATRIX_COLOR_FORMAT_2020LIMITED;
+				else
+					dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_2020FULL;
+			} else {
+				pr_notice("ERROR: %s: un-supported Colorimetry\n", __func__);
+				dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_BT601;
+			}
+
+			if (colorspace == HDMI_COLORSPACE_YUV422)
+				mtk_dpi_config_yuv422_enable(dpi, true);
+		} else {
+			pr_notice("ERROR: %s: unknown ColorSpace\n", __func__);
+			dpi->out_format = MTK_DPI_INT_MATRIX_COLOR_FORMAT_CERGB;
+		}
+	}
+
+	return;
 }
 
 static void mtk_dpi_internal_matrix_sel(struct mtk_dpi *dpi)
@@ -645,6 +686,7 @@ err_refcount:
 static int mtk_dpi_set_display_mode(struct mtk_dpi *dpi,
 				    struct drm_display_mode *mode)
 {
+	struct mtk_dpi_yc_limit limit;
 	struct mtk_dpi_polarities dpi_pol;
 	struct mtk_dpi_sync_param hsync;
 	struct mtk_dpi_sync_param vsync_lodd = { 0 };
@@ -676,21 +718,27 @@ static int mtk_dpi_set_display_mode(struct mtk_dpi *dpi,
 			pll_rate, vm.pixelclock);
 	}
 
+	if (mtk_global_dpi->bypass_matrix) {
+		limit.c_bottom = 0x0000;
+		limit.c_top = 0x0FFF;
+		limit.y_bottom = 0x0000;
+		limit.y_top = 0x0FFF;
+	} else {
+		limit.c_bottom = 0x0010;
+		limit.c_top = 0x0FE0;
+		limit.y_bottom = 0x0010;
+		limit.y_top = 0x0FE0;
+	}
+
 	dpi_pol.ck_pol = MTK_DPI_POLARITY_FALLING;
 	dpi_pol.de_pol = MTK_DPI_POLARITY_RISING;
 	dpi_pol.hsync_pol = vm.flags & DISPLAY_FLAGS_HSYNC_HIGH ?
 			    MTK_DPI_POLARITY_FALLING : MTK_DPI_POLARITY_RISING;
 	dpi_pol.vsync_pol = vm.flags & DISPLAY_FLAGS_VSYNC_HIGH ?
 			    MTK_DPI_POLARITY_FALLING : MTK_DPI_POLARITY_RISING;
-	if (dpi->conf->is_dpintf) {
-		hsync.sync_width = vm.hsync_len / 4;
-		hsync.back_porch = vm.hback_porch / 4;
-		hsync.front_porch = vm.hfront_porch / 4;
-	} else {
-		hsync.sync_width = vm.hsync_len;
-		hsync.back_porch = vm.hback_porch;
-		hsync.front_porch = vm.hfront_porch;
-	}
+	hsync.sync_width = vm.hsync_len;
+	hsync.back_porch = vm.hback_porch;
+	hsync.front_porch = vm.hfront_porch;
 	hsync.shift_half_line = false;
 	vsync_lodd.sync_width = vm.vsync_len;
 	vsync_lodd.back_porch = vm.vback_porch;
@@ -734,10 +782,12 @@ static int mtk_dpi_set_display_mode(struct mtk_dpi *dpi,
 
 	mtk_dpi_config_input_2p(dpi, true);
 	mtk_dpi_config_output_1t1p(dpi, true);
-	mtk_dpi_config_channel_limit(dpi);
+	mtk_dpi_config_channel_limit(dpi, &limit);
 	mtk_dpi_config_bit_num(dpi, dpi->bit_num);
 	mtk_dpi_config_channel_swap(dpi, dpi->channel_swap);
+	mtk_dpi_config_yc_map(dpi, dpi->yc_map);
 	mtk_dpi_config_color_format(dpi, dpi->color_format);
+	mtk_dpi_get_output_format(dpi); //get OUT_FORMAT from HDMI
 	/* DPI do conversion in following cases:
  	* 1. BT601 YCbCr -> RGB full
  	* 2. BT601 YCbCr -> RGB limited
@@ -877,7 +927,7 @@ mtk_dpi_bridge_mode_valid(struct drm_bridge *bridge,
 {
 	struct mtk_dpi *dpi = bridge_to_dpi(bridge);
 
-	if (dpi->conf->max_clock_khz && mode->clock > dpi->conf->max_clock_khz)
+	if (mode->clock > dpi->conf->max_clock_khz)
 		return MODE_CLOCK_HIGH;
 
 	return MODE_OK;
@@ -928,7 +978,7 @@ static int mtk_dpi_bind(struct device *dev, struct device *master, void *data)
 		return ret;
 	}
 
-	dpi->encoder.possible_crtcs = mtk_drm_find_possible_crtc_by_comp(drm_dev, dpi->dev);
+	dpi->encoder.possible_crtcs = BIT(0);//mtk_drm_find_possible_crtc_by_comp(drm_dev, dpi->dev);
 
 	ret = drm_bridge_attach(&dpi->encoder, &dpi->bridge, NULL,
 				DRM_BRIDGE_ATTACH_NO_CONNECTOR);
@@ -1007,29 +1057,6 @@ static unsigned int mt8195_calculate_factor(int clock)
 	return 1;
 }
 
-static const u32 mt8173_output_fmts[] = {
-  MEDIA_BUS_FMT_RGB888_1X24,
-};
-
-static const u32 mt8183_output_fmts[] = {
-  MEDIA_BUS_FMT_RGB888_2X12_LE,
-  MEDIA_BUS_FMT_RGB888_2X12_BE,
-};
-
-static const struct mtk_dpi_yc_limit mtk_dpi_limit = {
-	.c_bottom = 0x0010,
-	.c_top = 0x0FE0,
-	.y_bottom = 0x0010,
-	.y_top = 0x0FE0,
-};
-
-static const struct mtk_dpi_yc_limit mtk_dpintf_limit = {
-	.c_bottom = 0x0000,
-	.c_top = 0xFFF,
-	.y_bottom = 0x0000,
-	.y_top = 0xFFF,
-};
-
 static const struct mtk_dpi_conf mt8173_conf = {
 	.cal_factor = mt8173_calculate_factor,
 	.reg_h_fre_con = 0xe0,
@@ -1058,16 +1085,6 @@ static const struct mtk_dpi_conf mt8192_conf = {
 static const struct mtk_dpi_conf mt8195_conf = {
 	.cal_factor = mt8195_calculate_factor,
 	.max_clock_khz = 594000,
-  .output_fmts = mt8173_output_fmts,
-  .num_output_fmts = ARRAY_SIZE(mt8173_output_fmts),
-  .is_ck_de_pol = true,
-  .csc_support = true,
-  .swap_input_support = true,
-  .dimension_mask = HPW_MASK,
-  .hvsize_mask = HSIZE_MASK,
-  .channel_swap_shift = CH_SWAP,
-  .yuv422_en_bit = YUV422_EN,
-  .limit = &mtk_dpi_limit,
 };
 
 static int mtk_dpi_probe(struct platform_device *pdev)
@@ -1139,8 +1156,7 @@ static int mtk_dpi_probe(struct platform_device *pdev)
 	if (IS_ERR(dpi->engine_clk)) {
 		ret = PTR_ERR(dpi->engine_clk);
 		if (ret != -EPROBE_DEFER)
-			dev_err(dev, "Failed to get engine clock: %d\n",
-				ret);
+			dev_err(dev, "Failed to get engine clock: %d\n", ret);
 
 		return ret;
 	}

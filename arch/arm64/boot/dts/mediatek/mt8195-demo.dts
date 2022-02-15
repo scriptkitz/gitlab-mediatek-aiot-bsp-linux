@@ -182,22 +182,7 @@
 	};
 };
 
-&ssusb {
-	pinctrl-names = "default";
-	pinctrl-0 = <&u3_p0_vbus>;
-	vusb33-supply = <&mt6359_vusb_ldo_reg>;
-	mediatek,force-vbus;
-	dr_mode = "peripheral";
-	mediatek,usb3-drd;
-	usb-role-switch;
-	status = "okay";
-};
-
 &xhci3 {
-	status = "okay";
-};
-
-&xhci0 {
 	status = "okay";
 };
 
@@ -219,28 +204,6 @@
 
 &u3phy3 {
 	status="okay";
-};
-
-&eth {
-	phy-mode ="rgmii-rxid";
-	phy-handle = <&eth_phy0>;
-	snps,reset-gpio = <&pio 93 GPIO_ACTIVE_HIGH>;
-	snps,reset-delays-us = <0 10000 10000>;
-	mediatek,tx-delay-ps = <2030>;
-	pinctrl-names = "default", "sleep";
-	pinctrl-0 = <&eth_default>;
-	pinctrl-1 = <&eth_sleep>;
-	status = "okay";
-
-	mdio {
-		compatible = "snps,dwmac-mdio";
-		#address-cells = <1>;
-		#size-cells = <0>;
-		eth_phy0: eth_phy0@1 {
-			compatible = "ethernet-phy-id001c.c916";
-			reg = <0x1>;
-		};
-	};
 };
 
 &pio {
@@ -534,6 +497,47 @@
 			input-enable;
 		};
 	};
+
+	hdmi_pin: hdmipinctrl {
+		hdmi_hotplug {
+			pinmux = <PINMUX_GPIO32__FUNC_HDMITX20_HTPLG>;
+			bias-disable;
+			input-enable;
+		};
+		hdmi_ddc {
+			pinmux = <PINMUX_GPIO34__FUNC_HDMITX20_SCL>,
+				 <PINMUX_GPIO35__FUNC_HDMITX20_SDA>;
+			mediatek,drive-strength-adv = <0>;
+			drive-strength = <MTK_DRIVE_10mA>;
+		};
+		hdmi_cec {
+			pinmux = <PINMUX_GPIO33__FUNC_HDMITX20_CEC>;
+			bias-disable;
+		};
+		hdmi_5vctrl {
+			pinmux = <PINMUX_GPIO31__FUNC_GPIO31>;
+			slew-rate = <1>;
+			output-high;
+		};
+	};
+
+	hdmi0_pins_default: hdmi0default {
+		hdmirx_hpd {
+			pinmux = <PINMUX_GPIO27__FUNC_HDMIRX20_HTPLG>;
+		};
+		hdmirx_5v {
+			pinmux = <PINMUX_GPIO28__FUNC_HDMIRX20_PWR5V>;
+			bias-disable;
+		};
+		hdmirx_scl {
+			pinmux = <PINMUX_GPIO29__FUNC_HDMIRX20_SCL>;
+		};
+		hdmirx_sda {
+			pinmux = <PINMUX_GPIO30__FUNC_HDMIRX20_SDA>;
+			mediatek,drive-strength-adv = <0>;
+			drive-strength = <MTK_DRIVE_10mA>;
+		};
+	};
 };
 
 &mt6359_vgpu11_buck_reg {
@@ -669,7 +673,7 @@
 };
 
 &dp_intf0 {
-	status = "okay";
+	status = "disabled";
 	ports {
 		port {
 			dp_intf0_out: endpoint {
@@ -680,7 +684,7 @@
 };
 
 &dp_intf1 {
-	status = "okay";
+	status = "disabled";
 	ports {
 		port {
 			dp_intf1_out: endpoint {
@@ -693,7 +697,7 @@
 &edp_tx {
 	pinctrl-names = "default";
 	pinctrl-0 = <&edp_pin>;
-	status = "okay";
+	status = "disabled";
 
 	ports {
 		#address-cells = <1>;
@@ -716,7 +720,7 @@
 &dp_tx {
 	pinctrl-names = "default";
 	pinctrl-0 = <&dptx_pin>;
-	status = "okay";
+	status = "disabled";
 
 	ports {
 		#address-cells = <1>;
@@ -741,6 +745,8 @@
 
 &hdmi0 {
 	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&hdmi_pin>;
 	ports {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -751,6 +757,14 @@
 			};
 		};
 	};
+};
+
+&hdmi_phy {
+	status = "okay";
+};
+
+&hdmiddc0 {
+	status = "okay";
 };
 
 &disp_pwm0 {
