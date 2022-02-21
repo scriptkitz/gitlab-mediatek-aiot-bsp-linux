@@ -1613,7 +1613,8 @@
 		};
 
 		gpu: mali@13000000 {
-			compatible = "mediatek,mt8195-mali", "arm,mali-valhall";
+			compatible = "mediatek,mt8195-mali", "arm,mali-valhall",
+				     "arm,mali-bifrost", "arm,mali-midgard";
 			reg = <0 0x13000000 0 0x4000>;
 			interrupts =
 				<GIC_SPI 395 IRQ_TYPE_LEVEL_HIGH 0>,
