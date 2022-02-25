@@ -8,6 +8,7 @@
 #include "mt6359.dtsi"
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
+#include <dt-bindings/pinctrl/mt8195-pinfunc.h>
 
 / {
 	model = "MediaTek MT8195 demo board";
@@ -92,20 +93,21 @@
 		};
 	};
 
-        gpio-keys {
-                compatible = "gpio-keys";
-                input-name = "gpio-keys";
-                pinctrl-names = "default";
-                pinctrl-0 = <&gpio_keys>;
+	gpio-keys {
+		compatible = "gpio-keys";
+		input-name = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&gpio_keys>;
 
-                volume-up {
-                        gpios = <&pio 106 GPIO_ACTIVE_LOW>;
-                        label = "volume_up";
-                        linux,code = <KEY_VOLUMEUP>;
-                        wakeup-source;
-                        debounce-interval = <15>;
-                };
-        };
+		volume-up {
+				gpios = <&pio 106 GPIO_ACTIVE_LOW>;
+				label = "volume_up";
+				linux,code = <KEY_VOLUMEUP>;
+				wakeup-source;
+				debounce-interval = <15>;
+		};
+
+    };
 };
 
 &uart0 {
@@ -180,6 +182,17 @@
 		spi-max-frequency = <5000000>;
 		reg = <0>;
 	};
+};
+
+&ssusb {
+	pinctrl-names = "default";
+	pinctrl-0 = <&u3_p0_vbus>;
+	vusb33-supply = <&mt6359_vusb_ldo_reg>;
+	mediatek,force-vbus;
+	dr_mode = "peripheral";
+	mediatek,usb3-drd;
+	usb-role-switch;
+	status = "okay";
 };
 
 &xhci3 {
