@@ -199,6 +199,10 @@
 	status = "okay";
 };
 
+&xhci1 {
+	status = "okay";
+};
+
 &u2port0 {
 	status = "okay";
 };
@@ -473,6 +477,12 @@
 				 <PINMUX_GPIO24__FUNC_WAKEN_1>;
 			bias-pull-up;
 		};
+
+		mt7921 {
+			pinmux = <PINMUX_GPIO65__FUNC_GPIO65>,
+				 <PINMUX_GPIO67__FUNC_GPIO67>;
+			output-high;
+		};
 	};
 
 	edp_pin: edp_pin_default {
@@ -683,6 +693,10 @@
 &pcie1 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&pcie1_pins_default>;
+	status = "okay";
+};
+
+&u3phy1 {
 	status = "okay";
 };
 
