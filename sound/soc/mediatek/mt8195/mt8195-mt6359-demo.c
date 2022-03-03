@@ -332,6 +332,7 @@ enum {
 	DAI_LINK_ETDM1_OUT_BE,
 	DAI_LINK_UL_SRC1_BE,
 	DAI_LINK_UL_SRC2_BE,
+	DAI_LINK_DMIC_BE,
 };
 
 /* FE */
@@ -444,6 +445,11 @@ SND_SOC_DAILINK_DEFS(UL_SRC2_BE,
 		     DAILINK_COMP_ARRAY(COMP_CPU("UL_SRC2")),
 		     DAILINK_COMP_ARRAY(COMP_CODEC("mt6359-sound",
 						   "mt6359-snd-codec-aif2")),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
+SND_SOC_DAILINK_DEFS(DMIC_BE,
+		     DAILINK_COMP_ARRAY(COMP_CPU("DMIC")),
+		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
 		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
 
 static struct snd_soc_dai_link mt8195_mt6359_demo_dai_links[] = {
@@ -666,6 +672,12 @@ static struct snd_soc_dai_link mt8195_mt6359_demo_dai_links[] = {
 		.no_pcm = 1,
 		.dpcm_capture = 1,
 		SND_SOC_DAILINK_REG(UL_SRC2_BE),
+	},
+	[DAI_LINK_DMIC_BE] = {
+		.name = "DMIC_BE",
+		.no_pcm = 1,
+		.dpcm_capture = 1,
+		SND_SOC_DAILINK_REG(DMIC_BE),
 	},
 };
 

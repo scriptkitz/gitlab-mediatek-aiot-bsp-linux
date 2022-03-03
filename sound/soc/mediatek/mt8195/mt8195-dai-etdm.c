@@ -2183,6 +2183,8 @@ static int mtk_dai_etdm_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 		return -EINVAL;
 	}
 
+
+
 	return 0;
 }
 
