@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config SND_SOC_MEDIATEK
 	tristate
+	select REGMAP_MMIO
 
 config SND_SOC_MT2701
 	tristate "ASoC support for Mediatek MT2701 chip"
@@ -174,14 +175,14 @@ config SND_SOC_MT8167
 	select SND_SOC_MEDIATEK
 
 config SND_SOC_MT8516_PUMPKIN_MACH
-       tristate "ASoC Audio driver for MT8516P1"
-       select SND_SOC_MT8167
-       select SND_SOC_MT8167_CODEC
-       help
-         This adds support for ASoC machine driver for Mediatek MT8516 Pumpkin
-         platforms with internal audio codec and speaker codec CS4382A.
-         Select Y if you have such device.
-         If unsure select "N".
+	tristate "ASoC Audio driver for MT8516P1"
+	select SND_SOC_MT8167
+	select SND_SOC_MT8167_CODEC
+	help
+	  This adds support for ASoC machine driver for Mediatek MT8516 Pumpkin
+	  platforms with internal audio codec and speaker codec CS4382A.
+	  Select Y if you have such device.
+	  If unsure select "N".
 
 config SND_SOC_MT8516_VESPER
 	tristate "ASoC Audio driver for MT8516-Vesper"
@@ -231,3 +232,27 @@ config SND_SOC_MT8365_PUMPKIN
 	  Select Y if you have such device.
 	  If unsure select "N".
 	  Ex: MT8365
+
+config SND_SOC_MT8195
+	tristate "ASoC support for Mediatek MT8195 chip"
+	depends on ARCH_MEDIATEK || (COMPILE_TEST && COMMON_CLK)
+	depends on COMMON_CLK
+	select SND_SOC_MEDIATEK
+	select MFD_SYSCON if SND_SOC_MT6359
+	help
+	  This adds ASoC platform driver support for Mediatek MT8195 chip
+	  that can be used with other codecs.
+	  Select Y if you have such device.
+	  If unsure select "N".
+
+config SND_SOC_MT8195_MT6359_DEMO
+	tristate "ASoC Audio driver for MT8195 Demo with MT6359 codec"
+	depends on SND_SOC_MT8195  && MTK_PMIC_WRAP
+	select SND_SOC_MT6359
+	select SND_SOC_DMIC
+	select SND_SOC_HDMI_CODEC
+	help
+	  This adds ASoC driver for Mediatek MT8195 boards
+	  with the MT6359 audio codec.
+	  Select Y if you have such device.
+	  If unsure select "N".
