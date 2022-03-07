@@ -10,6 +10,10 @@
 		#interrupt-cells = <2>;
 
 		mt6359codec: mt6359codec {
+			mediatek,dmic-mode = <0>; /* 2-wire */
+			mediatek,mic-type-0 = <0>; /* Idle */
+			mediatek,mic-type-1 = <0>; /* Idle */
+			mediatek,mic-type-2 = <0>; /* Idle */
 		};
 
 		regulators {
