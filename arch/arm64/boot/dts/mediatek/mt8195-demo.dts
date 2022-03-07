@@ -720,6 +720,8 @@
 &afe {
 	memory-region = <&snd_dma_mem_reserved>;
 	mediatek,etdm-out1-multi-pin-mode = <1>;
+	mediatek,dmic-iir-on = <0>;
+	mediatek,dmic-two-wire-mode = <0>;
 	status = "okay";
 };
 
