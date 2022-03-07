@@ -174,10 +174,9 @@ static int soc_temp_lvts_read_temp(void *data, int *temperature)
 	struct soc_temp_tz *lvts_tz = (struct soc_temp_tz *)data;
 	struct lvts_data *lvts_data = lvts_tz->lvts_data;
 
-	if (lvts_tz->id == 0)
-		*temperature = lvts_read_all_tc_temperature(lvts_data);
-	else if (lvts_tz->id - 1 < lvts_data->num_sensor)
-		*temperature = lvts_data->sen_data[lvts_tz->id - 1].temp;
+	lvts_read_all_tc_temperature(lvts_data);
+	if (lvts_tz->id < lvts_data->num_sensor)
+		*temperature = lvts_data->sen_data[lvts_tz->id].temp;
 	else
 		return -EINVAL;
 
@@ -816,7 +815,7 @@ static int lvts_register_thermal_zones(struct lvts_data *lvts_data)
 	struct soc_temp_tz *lvts_tz;
 	int i, ret;
 
-	for (i = 0; i < lvts_data->num_sensor + 1; i++) {
+	for (i = 0; i < lvts_data->num_sensor; i++) {
 		lvts_tz = devm_kzalloc(dev, sizeof(*lvts_tz), GFP_KERNEL);
 		if (!lvts_tz) {
 			lvts_close(lvts_data);

@@ -987,6 +987,17 @@
 				trips {};
 				cooling-maps {};
 			};
+
+			soc_max: soc_max {
+				polling-delay-passive = <0>;
+				polling-delay = <0>;
+				thermal-sensors = <&thermal 0 &thermal 1
+						   &thermal 2 &thermal 3
+						   &thermal 4 &thermal 5
+						   &thermal 6>;
+				trips {};
+				cooling-maps {};
+			};
 		};
 
 		i2c3: i2c@1100f000 {
