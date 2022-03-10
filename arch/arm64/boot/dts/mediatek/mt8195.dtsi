@@ -890,6 +890,7 @@
 			interrupts = <GIC_SPI 142 IRQ_TYPE_LEVEL_HIGH 0>;
 			clocks = <&clk26m>, <&clk26m>;
 			clock-names = "baud", "bus";
+			status = "disabled";
 		};
 
 		uart2: serial@11001300 {
