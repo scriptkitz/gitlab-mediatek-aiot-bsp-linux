@@ -749,7 +749,7 @@
 
 &sound {
 	compatible = "mediatek,mt8195_mt6359_demo";
-	model = "m8195_demo";
+	model = "mt8195_demo";
 	pinctrl-names = "default";
 	pinctrl-0 = <&aud_pins_default>;
 	status = "okay";
