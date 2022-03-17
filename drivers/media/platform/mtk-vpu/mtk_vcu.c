@@ -204,6 +204,10 @@ static inline enum ipi_id ipi_vpu_id_fixup(enum ipi_id id)
 		return VCU_IPI_VDEC_MPEG4;
 	case IPI_VCU_VDEC_MPEG12:
 		return VCU_IPI_VDEC_MPEG12;
+	case IPI_VDEC_VP8:
+		return VCU_IPI_VDEC_VP8;
+	case IPI_VDEC_VP9:
+		return VCU_IPI_VDEC_VP9;
 	default:
 		return id;
 	}

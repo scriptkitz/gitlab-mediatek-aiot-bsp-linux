@@ -624,8 +624,8 @@
 		pins_i2c {
 			pinmux = <MT8365_PIN_57_SDA0__FUNC_SDA0_0>,
 				 <MT8365_PIN_58_SCL0__FUNC_SCL0_0>;
-			mediatek,pull-up-adv = <3>;
-			mediatek,drive-strength-adv = <00>;
+			bias-pull-up = <MTK_RSEL_SET_R1R0_11>;
+			drive-strength = <MTK_DRIVE_2mA>;
 		};
 	};
 
@@ -634,9 +634,8 @@
 		pins_i2c {
 			pinmux = <MT8365_PIN_59_SDA1__FUNC_SDA1_0>,
 				 <MT8365_PIN_60_SCL1__FUNC_SCL1_0>;
-			mediatek,pull-up-adv = <3>;
-			mediatek,drive-strength-adv = <00>;
-			bias-pull-up;
+			bias-pull-up = <MTK_RSEL_SET_R1R0_11>;
+			drive-strength = <MTK_DRIVE_2mA>;
 		};
 	};
 
@@ -644,8 +643,8 @@
 		pins_i2c {
 			pinmux = <MT8365_PIN_61_SDA2__FUNC_SDA2_0>,
 				 <MT8365_PIN_62_SCL2__FUNC_SCL2_0>;
-			mediatek,pull-up-adv = <3>;
-			mediatek,drive-strength-adv = <00>;
+			bias-pull-up = <MTK_RSEL_SET_R1R0_11>;
+			drive-strength = <MTK_DRIVE_4mA>;
 		};
 	};
 
@@ -653,8 +652,8 @@
 		pins_i2c {
 			pinmux = <MT8365_PIN_63_SDA3__FUNC_SDA3_0>,
 				 <MT8365_PIN_64_SCL3__FUNC_SCL3_0>;
-			mediatek,pull-up-adv = <3>;
-			mediatek,drive-strength-adv = <00>;
+			bias-pull-up = <MTK_RSEL_SET_R1R0_11>;
+			drive-strength = <MTK_DRIVE_4mA>;
 		};
 	};
 
@@ -834,10 +833,10 @@
 
 	aud_pins_default: audiodefault {
 		pins_cmd_dat {
-		pinmux = <MT8365_PIN_129_TDM_TX_BCK__FUNC_I2S3_BCK>,
-			 <MT8365_PIN_130_TDM_TX_LRCK__FUNC_I2S3_LRCK>,
-			 <MT8365_PIN_131_TDM_TX_MCK__FUNC_I2S3_MCK>,
-			 <MT8365_PIN_132_TDM_TX_DATA0__FUNC_I2S3_DO>;
+		pinmux = <MT8365_PIN_72_CMDAT4__FUNC_I2S3_BCK>,
+			 <MT8365_PIN_73_CMDAT5__FUNC_I2S3_LRCK>,
+			 <MT8365_PIN_74_CMDAT6__FUNC_I2S3_MCK>,
+			 <MT8365_PIN_75_CMDAT7__FUNC_I2S3_DO>;
 		};
 	};
 

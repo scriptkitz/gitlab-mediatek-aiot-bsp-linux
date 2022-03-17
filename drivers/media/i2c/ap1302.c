@@ -19,6 +19,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/regulator/consumer.h>
+#include <linux/pm.h>
 
 #include <media/media-entity.h>
 #include <media/v4l2-ctrls.h>
@@ -432,6 +433,7 @@ struct ap1302_device {
 	} debugfs;
 
 	struct regulator *supply;
+	bool is_streaming;
 };
 
 static inline struct ap1302_device *to_ap1302(struct v4l2_subdev *sd)
@@ -1015,7 +1017,7 @@ static int ap1302_power_on(struct ap1302_device *ap1302)
 
 	/* 1. Assert STANDBY. */
 	if (ap1302->standby_gpio) {
-		gpiod_set_value(ap1302->standby_gpio, 1);
+		gpiod_set_value_cansleep(ap1302->standby_gpio, 1);
 		usleep_range(200, 1000);
 	}
 
@@ -1031,7 +1033,7 @@ static int ap1302_power_on(struct ap1302_device *ap1302)
 
 	/* 3. De-assert STANDBY. */
 	if (ap1302->standby_gpio) {
-		gpiod_set_value(ap1302->standby_gpio, 0);
+		gpiod_set_value_cansleep(ap1302->standby_gpio, 0);
 		usleep_range(200, 1000);
 	}
 
@@ -1070,7 +1072,7 @@ static void ap1302_power_off(struct ap1302_device *ap1302)
 
 	/* 3. Assert STANDBY. */
 	if (ap1302->standby_gpio) {
-		gpiod_set_value(ap1302->standby_gpio, 1);
+		gpiod_set_value_cansleep(ap1302->standby_gpio, 1);
 		usleep_range(200, 1000);
 	}
 
@@ -1081,7 +1083,7 @@ static void ap1302_power_off(struct ap1302_device *ap1302)
 	/* 5. De-assert STANDBY. */
 	if (ap1302->standby_gpio) {
 		usleep_range(200, 1000);
-		gpiod_set_value(ap1302->standby_gpio, 0);
+		gpiod_set_value_cansleep(ap1302->standby_gpio, 0);
 	}
 }
 
@@ -1624,8 +1626,10 @@ static int ap1302_s_stream(struct v4l2_subdev *sd, int enable)
 			goto done;
 
 		ret = ap1302_stall(ap1302, false);
+		ap1302->is_streaming = true;
 	} else {
 		ret = ap1302_stall(ap1302, true);
+		ap1302->is_streaming = false;
 	}
 
 done:
@@ -2628,7 +2632,7 @@ static int ap1302_parse_of(struct ap1302_device *ap1302)
 	ap1302->width_factor = num_sensors;
 
 	/* Regulator */
-	ap1302->supply = devm_regulator_get_optional(ap1302->dev, "power");
+	ap1302->supply = regulator_get_optional(ap1302->dev, "power");
 	if (IS_ERR(ap1302->supply)) {
 		if (PTR_ERR(ap1302->supply) == -ENODEV)
 			ap1302->supply = NULL;
@@ -2666,6 +2670,52 @@ static void ap1302_cleanup(struct ap1302_device *ap1302)
 
 	mutex_destroy(&ap1302->lock);
 }
+
+static int ap1302_suspend(struct device *dev)
+{
+	struct i2c_client *client = to_i2c_client(dev);
+	struct v4l2_subdev *sd = i2c_get_clientdata(client);
+	struct ap1302_device *ap1302 = to_ap1302(sd);
+
+	dev_dbg(dev, "ap1302 suspend\n");
+
+	ap1302_hw_cleanup(ap1302);
+	release_firmware(ap1302->fw);
+
+	return 0;
+}
+
+static int ap1302_resume(struct device *dev)
+{
+	struct i2c_client *client = to_i2c_client(dev);
+	struct v4l2_subdev *sd = i2c_get_clientdata(client);
+	struct ap1302_device *ap1302 = to_ap1302(sd);
+	int ret;
+
+	dev_dbg(dev, "ap1302 resume\n");
+
+	mutex_lock(&ap1302->lock);
+	ret = ap1302_hw_init(ap1302);
+	if (ret)
+		goto FAIL;
+
+	if (ap1302->is_streaming) {
+		dev_dbg(dev, "ap1302 streaming resume\n");
+		ret = ap1302_configure(ap1302);
+		if (ret < 0)
+			goto FAIL;
+
+		ret = ap1302_stall(ap1302, false);
+	}
+FAIL:
+	mutex_unlock(&ap1302->lock);
+
+	return ret;
+}
+
+static const struct dev_pm_ops runtime_pm_ops = {
+	SET_SYSTEM_SLEEP_PM_OPS(ap1302_suspend, ap1302_resume)
+};
 
 static int ap1302_probe(struct i2c_client *client, const struct i2c_device_id *id)
 {
@@ -2747,6 +2797,7 @@ static struct i2c_driver ap1302_i2c_driver = {
 	.driver = {
 		.name	= DRIVER_NAME,
 		.of_match_table	= ap1302_of_id_table,
+		.pm  = &runtime_pm_ops,
 	},
 	.probe		= ap1302_probe,
 	.remove		= ap1302_remove,
