@@ -363,7 +363,12 @@
 	status = "okay";
 };
 
-&u2port0 {
+&xhci3 {
+	vusb33-supply = <&mt6359_vusb_ldo_reg>;
+	status = "okay";
+};
+
+&u3port0 {
 	status = "okay";
 };
 
@@ -372,6 +377,10 @@
 };
 
 &u2port2 {
+	status = "okay";
+};
+
+&u2port3 {
 	status = "okay";
 };
 
@@ -384,6 +393,10 @@
 };
 
 &u3phy2 {
+	status = "okay";
+};
+
+&u3phy3 {
 	status = "okay";
 };
 
