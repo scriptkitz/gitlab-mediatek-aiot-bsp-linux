@@ -230,6 +230,12 @@ static irqreturn_t isp_irq_camsv30(int irq, void *data)
 					VB2_BUF_STATE_DONE);
 			list_del(&buf->list);
 		}
+		if (!list_empty(&cam_dev->buf_list)) {
+			buf = list_first_entry(&cam_dev->buf_list,
+					       struct mtk_cam_dev_buffer,
+					       list);
+			(*cam_dev->hw_functions->mtk_cam_update_buffers_add)(cam_dev, buf);
+		}
 	}
 
 	spin_unlock_irqrestore(&cam_dev->irqlock, flags);

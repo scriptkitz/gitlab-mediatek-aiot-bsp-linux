@@ -301,8 +301,7 @@ static void mtk_cam_vb2_buf_queue(struct vb2_buffer *vb)
 
 	/* added the buffer into the tracking list */
 	list_add_tail(&buf->list, &cam->buf_list);
-
-	/* update buffer internal address */
+	buf = list_first_entry(&cam->buf_list, struct mtk_cam_dev_buffer, list);
 	(*cam->hw_functions->mtk_cam_update_buffers_add)(cam, buf);
 
 out:
