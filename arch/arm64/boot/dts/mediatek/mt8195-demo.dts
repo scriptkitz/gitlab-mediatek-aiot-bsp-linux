@@ -247,7 +247,12 @@
 				debounce-interval = <15>;
 		};
 
-    };
+	};
+
+	mtk_fsource: fsource {
+		compatible = "mtk-fsource";
+		vfsource-supply = <&mt6359_vefuse_ldo_reg>;
+	};
 };
 
 &uart0 {
