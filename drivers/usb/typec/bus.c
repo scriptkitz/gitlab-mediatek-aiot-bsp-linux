@@ -9,6 +9,8 @@
 #include <linux/usb/pd_vdo.h>
 
 #include "bus.h"
+#include "class.h"
+#include "mux.h"
 
 static inline int
 typec_altmode_set_mux(struct altmode *alt, unsigned long conf, void *data)
@@ -399,7 +401,7 @@ static int typec_remove(struct device *dev)
 	adev->desc = NULL;
 	adev->ops = NULL;
 
-	return 0;
+        return 0;
 }
 
 struct bus_type typec_bus = {
