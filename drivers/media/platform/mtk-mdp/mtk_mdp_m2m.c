@@ -415,10 +415,13 @@ static const struct mtk_mdp_fmt *mtk_mdp_try_fmt_mplane(struct mtk_mdp_ctx *ctx,
 
 
 	/*
-	 * Use input stride as image width if valid.
+	 * Use input stride as image width on input image if valid.
 	 */
-	if ((pix_mp->plane_fmt[0].sizeimage != 0) &&
+	if (V4L2_TYPE_IS_OUTPUT(f->type) &&
+		(pix_mp->plane_fmt[0].sizeimage != 0) &&
 		(pix_mp->plane_fmt[0].bytesperline > pix_mp->width)) {
+		mtk_mdp_dbg(1, "[%d] image width change: width=%d to bpl=%d\n", ctx->id,
+				pix_mp->width, pix_mp->plane_fmt[0].bytesperline);
 		pix_mp->width = pix_mp->plane_fmt[0].bytesperline;
 	}
 
