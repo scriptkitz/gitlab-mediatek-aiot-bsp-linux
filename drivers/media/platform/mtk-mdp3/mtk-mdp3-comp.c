@@ -52,41 +52,49 @@ enum mdp_comp_id get_comp_aal0(void)
 {
 	return comp_list.aal0;
 }
+EXPORT_SYMBOL_GPL(get_comp_aal0);
 
 enum mdp_comp_id get_comp_ccorr0(void)
 {
 	return comp_list.ccorr0;
 }
+EXPORT_SYMBOL_GPL(get_comp_ccorr0);
 
 enum mdp_comp_id get_comp_rsz0(void)
 {
 	return comp_list.rsz0;
 }
+EXPORT_SYMBOL_GPL(get_comp_rsz0);
 
 enum mdp_comp_id get_comp_rsz1(void)
 {
 	return comp_list.rsz1;
 }
+EXPORT_SYMBOL_GPL(get_comp_rsz1);
 
 enum mdp_comp_id get_comp_tdshp0(void)
 {
 	return comp_list.tdshp0;
 }
+EXPORT_SYMBOL_GPL(get_comp_tdshp0);
 
 enum mdp_comp_id get_comp_color0(void)
 {
 	return comp_list.color0;
 }
+EXPORT_SYMBOL_GPL(get_comp_color0);
 
 enum mdp_comp_id get_comp_wrot0(void)
 {
 	return comp_list.wrot0;
 }
+EXPORT_SYMBOL_GPL(get_comp_wrot0);
 
 enum mdp_comp_id get_comp_wdma(void)
 {
 	return comp_list.wdma;
 }
+EXPORT_SYMBOL_GPL(get_comp_wdma);
 
 enum mdp_comp_id get_comp_merge2(void)
 {

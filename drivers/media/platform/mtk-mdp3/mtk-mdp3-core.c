@@ -716,7 +716,7 @@ static const struct mdp_format mt8183_formats[] = {
 		.halign		= 5,
 		.flags		= MDP_FMT_FLAG_OUTPUT,
 	}, {
-		.pixelformat	= V4L2_PIX_FMT_MM21,
+		.pixelformat	= V4L2_PIX_FMT_MT21,
 		.mdp_color	= MDP_COLOR_420_BLKP,
 		.depth		= { 8, 4 },
 		.row_depth	= { 8, 8 },
@@ -923,7 +923,7 @@ static const struct mdp_format mt8195_formats[] = {
 		.halign		= 4,
 		.flags		= MDP_FMT_FLAG_OUTPUT,
 	}, {
-		.pixelformat	= V4L2_PIX_FMT_MM21,
+		.pixelformat	= V4L2_PIX_FMT_MT21,
 		.mdp_color	= MDP_COLOR_420_BLKP,
 		.depth		= { 8, 4 },
 		.row_depth	= { 8, 8 },
