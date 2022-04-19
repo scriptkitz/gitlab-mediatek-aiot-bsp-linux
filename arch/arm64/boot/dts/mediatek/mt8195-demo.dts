@@ -322,8 +322,12 @@
 		compatible = "mediatek,it5205fn";
 		reg = <0x48>;
 		type3v3-supply = <&mt6359_vibr_ldo_reg>;
-		svid = /bits/ 16 <0xff01>;
 		status = "okay";
+#if 1
+		altmodes {
+			svid = /bits/ 16 <0xff01>;
+		};
+#endif
 	};
 };
 
@@ -345,6 +349,7 @@
 			compatible = "mediatek,mt6360-tcpc";
 			interrupts-extended = <&pio 100 IRQ_TYPE_LEVEL_LOW>;
 			interrupt-names = "PD_IRQB";
+			vbus-supply = <&otg_vbus_regulator>;
 
 			connector {
 				compatible = "usb-c-connector";
@@ -357,6 +362,14 @@
 				op-sink-microwatt = <10000000>;
 				orientation-switch = <&it5205fn>;
 				mode-switch = <&it5205fn>;
+				displayport = <&dp_tx>;
+
+				altmodes {
+					dp {
+						svid = <0xff01>;
+						vdo = <0xc0c47>;
+					};
+				};
 			};
 
 			ports {
@@ -367,6 +380,13 @@
 					reg = <0>;
 					mt6360_ssusb_ep: endpoint {
 						remote-endpoint = <&ssusb_ep>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+					mt6360_dp_ep: endpoint {
+						remote-endpoint = <&dptx_out>;		
 					};
 				};
 			};
@@ -404,7 +424,6 @@
 };
 
 &xhci0 {
-	vbus-supply = <&otg_vbus_regulator>;
 	status = "okay";
 };
 
@@ -1091,7 +1110,7 @@
 };
 
 &dp_intf1 {
-	status = "disabled";
+	status = "okay";
 	ports {
 		port {
 			dp_intf1_out: endpoint {
@@ -1125,9 +1144,10 @@
 };
 
 &dp_tx {
+	mediatek,oob-hpd;
 	pinctrl-names = "default";
 	pinctrl-0 = <&dptx_pin>;
-	status = "disabled";
+	status = "okay";
 
 	ports {
 		#address-cells = <1>;
@@ -1135,7 +1155,14 @@
 		port@0 {
 			reg = <0>;
 			dptx_in: endpoint {
-			remote-endpoint = <&dp_intf1_out>;
+				remote-endpoint = <&dp_intf1_out>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			dptx_out: endpoint {
+				remote-endpoint = <&mt6360_dp_ep>;
 			};
 		};
 	};
