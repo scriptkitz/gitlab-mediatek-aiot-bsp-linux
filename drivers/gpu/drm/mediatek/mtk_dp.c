@@ -1765,6 +1765,9 @@ static int mtk_dp_dt_parse_pdata(struct mtk_dp *mtk_dp,
 		mtk_dp->dp_tx_clk = NULL;
 	}
 
+	mtk_dp->oob_hpd = of_property_read_bool(dev->of_node,
+		"mediatek,oob-hpd");
+
 	dev_info(mtk_dp->dev, "reg and clock get success!\n");
 
 	return 0;
@@ -1814,6 +1817,25 @@ static enum drm_connector_status mtk_dp_bdg_detect(struct drm_bridge *bridge)
 
 	return hw_status;
 }
+void mhal_DPTx_SetHPDPinLevel(struct mtk_dp *mtk_dp, int);
+static void mtk_dp_bridge_enable(struct drm_bridge *bridge);
+static void mtk_dp_bridge_disable(struct drm_bridge *bridge);
+
+static void mtk_dp_oob_hotplug_event(struct drm_connector *conn,
+				     bool is_hotplug)
+{
+	struct mtk_dp *mtk_dp = mtk_dp_ctx_from_conn(conn);
+	mhal_DPTx_SetHPDPinLevel(mtk_dp, is_hotplug);
+
+	if (!is_hotplug) {
+		if (mtk_dp->edid) {
+			kfree(mtk_dp->edid);
+			mtk_dp->edid = NULL;
+		}
+	}
+
+	mdrv_DPTx_HPD_ISREvent(mtk_dp);
+}
 
 static void mtk_dp_conn_destroy(struct drm_connector *conn)
 {
@@ -1827,6 +1849,7 @@ static const struct drm_connector_funcs mtk_dp_connector_funcs = {
 	.reset = drm_atomic_helper_connector_reset,
 	.atomic_duplicate_state = drm_atomic_helper_connector_duplicate_state,
 	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
+	.oob_hotplug_event = mtk_dp_oob_hotplug_event,
 };
 
 static int mtk_dp_conn_mode_valid(struct drm_connector *conn,

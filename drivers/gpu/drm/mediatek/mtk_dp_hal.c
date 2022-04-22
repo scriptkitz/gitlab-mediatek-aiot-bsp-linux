@@ -989,13 +989,23 @@ void mhal_DPTx_Audio_M_Divider_Setting(struct mtk_dp *mtk_dp, BYTE Div)
 		AUDIO_M_CODE_MULT_DIV_SEL_DP_ENCODER0_P0_FLDMASK);
 }
 
+static bool hpd_state = false;
+
 bool mhal_DPTx_GetHPDPinLevel(struct mtk_dp *mtk_dp)
 {
 	bool ret = (msReadByte(mtk_dp, REG_3414_DP_TRANS_P0) & BIT2) ? 1 : 0;
+	dev_info(mtk_dp->dev, "%s: %d:%d\n", __func__, ret, hpd_state);
 
-	dev_info(mtk_dp->dev, "%s\n", __func__);
+	if (mtk_dp->oob_hpd)
+		return hpd_state;
 
 	return ret;
+}
+
+void mhal_DPTx_SetHPDPinLevel(struct mtk_dp *mtk_dp, bool is_hotplug)
+{
+	hpd_state = is_hotplug;
+	dev_info(mtk_dp->dev, "%s: %d\n", __func__, hpd_state);
 }
 
 void mhal_DPTx_SPKG_SDP(struct mtk_dp *mtk_dp, bool bEnable, BYTE ucSDPType,

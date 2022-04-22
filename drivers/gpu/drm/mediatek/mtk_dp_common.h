@@ -181,6 +181,7 @@ struct mtk_dp {
 	struct DPTX_TRAINING_INFO training_info;
 	int training_state;
 	int training_state_pre;
+	bool oob_hpd;
 
 	wait_queue_head_t irq_wq;
 	wait_queue_head_t control_wq;
