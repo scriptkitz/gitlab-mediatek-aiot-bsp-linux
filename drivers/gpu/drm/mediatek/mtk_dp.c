@@ -2115,6 +2115,7 @@ static int mtk_dp_bridge_attach(struct drm_bridge *bridge,
 	}
 	drm_connector_helper_add(&mtk_dp->conn, &mtk_dp_connector_helper_funcs);
 
+	mtk_dp->conn.fwnode = dev_fwnode(mtk_dp->dev);
 	mtk_dp->conn.polled = DRM_CONNECTOR_POLL_HPD;
 	mtk_dp->conn.interlace_allowed = false;
 	mtk_dp->conn.doublescan_allowed = false;
