@@ -2100,10 +2100,12 @@ static int mtk_dp_bridge_attach(struct drm_bridge *bridge,
 
 	mtk_dp->bridge_attached = 1;
 
+#if 0
 	if (flags & DRM_BRIDGE_ATTACH_NO_CONNECTOR) {
 		DRM_ERROR("Fix bridge driver to make connector optional!");
 		return 0;
 	}
+#endif
 
 	mtk_dp->drm_dev = bridge->dev;
 

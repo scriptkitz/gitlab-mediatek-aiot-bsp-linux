@@ -742,6 +742,7 @@ static int mtk_dpintf_bind(struct device *dev, struct device *master, void *data
 		goto err_cleanup;
 	}
 
+#if 0
 	dpintf->connector = drm_bridge_connector_init(drm_dev, &dpintf->encoder);
 	if (IS_ERR(dpintf->connector)) {
 		dev_err(dev, "Unable to create bridge connector\n");
@@ -749,6 +750,7 @@ static int mtk_dpintf_bind(struct device *dev, struct device *master, void *data
 		goto err_cleanup;
 	}
 	drm_connector_attach_encoder(dpintf->connector, &dpintf->encoder);
+#endif
 
 	dpintf->bit_num = MTK_DPINTF_OUT_BIT_NUM_8BITS;
 	dpintf->channel_swap = MTK_DPINTF_OUT_CHANNEL_SWAP_RGB;
