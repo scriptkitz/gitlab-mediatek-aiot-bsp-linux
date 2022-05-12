@@ -456,22 +456,22 @@ static bool mtk_drm_find_comp_in_ddp(struct device *dev,
 	return false;
 }
 
-static bool mtk_drm_find_comp_in_ddp_conn_path(struct device *dev,
+static int mtk_drm_find_comp_in_ddp_conn_path(struct device *dev,
 				     const struct mtk_drm_route *routes,
 				     unsigned int routes_num,
 				     struct mtk_ddp_comp *ddp_comp)
 {
 	unsigned int i;
-	bool ret = false;
 
 	if (routes == NULL)
-		return false;
+		return -1;
 
 	for (i = 0U; i < routes_num; i++)
-		ret |= mtk_drm_find_comp_in_ddp(dev, routes[i].route_ddp,
-			routes[i].route_len, ddp_comp);
+		if (mtk_drm_find_comp_in_ddp(dev, routes[i].route_ddp,
+			routes[i].route_len, ddp_comp))
+			return i;
 
-	return ret;
+	return -1;
 }
 
 int mtk_ddp_comp_get_id(struct device_node *node,
@@ -489,29 +489,65 @@ int mtk_ddp_comp_get_id(struct device_node *node,
 	return -EINVAL;
 }
 
+static bool mtk_drm_comp_is_enabled(struct drm_device *drm,
+				    enum mtk_ddp_comp_id ddp_comp)
+{
+	struct mtk_drm_private *priv = drm->dev_private;
+	return !!priv->comp_node[ddp_comp];
+}
+
 unsigned int mtk_drm_find_possible_crtc_by_comp(struct drm_device *drm,
 						struct device *dev)
 {
 	struct mtk_drm_private *private = drm->dev_private;
-	unsigned int ret = 0;
+	unsigned int index = 0;
+	int i;
 
 	if (mtk_drm_find_comp_in_ddp(dev, private->data->main_path, private->data->main_len,
 				     private->ddp_comp))
-		ret = BIT(0);
-	else if (mtk_drm_find_comp_in_ddp(dev, private->data->ext_path,
-					  private->data->ext_len, private->ddp_comp))
-		ret = BIT(1);
-	else if (mtk_drm_find_comp_in_ddp_conn_path(dev,
-					  private->data->ext_conn_routes,
-					  private->data->ext_conn_routes_num, private->ddp_comp))
-		ret = BIT(1);
-	else if (mtk_drm_find_comp_in_ddp(dev, private->data->third_path,
-					  private->data->third_len, private->ddp_comp))
-		ret = BIT(2);
-	else
-		DRM_INFO("Failed to find comp in ddp table\n");
+		return BIT(index);
 
-	return ret;
+	if (private->data->main_len && mtk_drm_comp_is_enabled(drm,
+			private->data->main_path[private->data->main_len - 1])) 
+		index++;
+
+	if (mtk_drm_find_comp_in_ddp(dev, private->data->ext_path,
+					  private->data->ext_len, private->ddp_comp))
+		return BIT(index);
+
+	if (!private->data->ext_conn_routes_num && private->data->ext_len &&
+	    mtk_drm_comp_is_enabled(drm,
+			private->data->ext_path[private->data->ext_len - 1]))
+		index++;
+
+	i = mtk_drm_find_comp_in_ddp_conn_path(dev,
+			private->data->ext_conn_routes,
+			private->data->ext_conn_routes_num, private->ddp_comp);
+	if (i >= 0) {
+		struct device_node *np;
+		np = of_find_compatible_node(NULL, NULL, "mediatek,mt8195-edp_tx");
+		if (np && of_device_is_available(np))
+			index++;
+		return BIT(index);
+	}
+
+	for (i = 0; i < private->data->ext_conn_routes_num; i++) {
+		const struct mtk_drm_route *route =
+			&private->data->ext_conn_routes[i];
+		if (mtk_drm_comp_is_enabled(drm,
+			route->route_ddp[route->route_len - 1])) {
+			index++;
+			break;
+		}
+	}
+
+	if (mtk_drm_find_comp_in_ddp(dev, private->data->third_path,
+					  private->data->third_len, private->ddp_comp))
+		return BIT(index);
+
+	DRM_INFO("Failed to find comp in ddp table\n");
+
+	return -EINVAL;
 }
 
 int mtk_ddp_comp_init(struct device_node *node, struct mtk_ddp_comp *comp,
