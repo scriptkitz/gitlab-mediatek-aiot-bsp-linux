@@ -39,6 +39,13 @@ Optional Properties:
    and corresponding battery internal resistance percent, which is used to look
    up the resistance percent according to current temperature to get a accurate
    batterty internal resistance in different temperatures.
+ - cell-numbers: number of cells of the battery
+ - voltage-divider: value of the voltage divider ratio circuit that is
+   used to scale down the VBAT voltage into the Fuel Gauge BAT pin.
+   Its value is calculated using this formula :
+   voltage-divider = [(R0 + R1) / R1] * 1000
+   R0: resistance of the voltage divider circuit connected to VBAT
+   R1: resistance of the voltage divider circuit connected to GND
 
 Battery properties are named, where possible, for the corresponding
 elements in enum power_supply_property, defined in
@@ -66,6 +73,8 @@ Example:
 		ocv-capacity-table-1 = <4200000 100>, <4185000 95>, <4113000 90>, ...;
 		ocv-capacity-table-2 = <4250000 100>, <4200000 95>, <4185000 90>, ...;
 		resistance-temp-table = <20 100>, <10 90>, <0 80>, <(-10) 60>;
+		cell-numbers = <2>;
+		voltage-divider = <9333>;
 	};
 
 	charger: charger@11 {
