@@ -17,6 +17,7 @@
 #include <linux/sched.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
+#include <linux/libnvdimm.h>
 
 #include <media/videobuf2-v4l2.h>
 #include <media/videobuf2-vmalloc.h>
@@ -143,6 +144,18 @@ static void vb2_vmalloc_put_userptr(void *buf_priv)
 	}
 	vb2_destroy_framevec(buf->vec);
 	kfree(buf);
+}
+
+static void vb2_vmalloc_finish(void *buf_priv)
+{
+	struct vb2_vmalloc_buf *buf = buf_priv;
+
+	if (!buf->vaddr) {
+		pr_err("Cannot flush the cache with NULL vaddr\n");
+		return;
+	}
+
+	arch_wb_cache_pmem(buf->vaddr, buf->size);
 }
 
 static void *vb2_vmalloc_vaddr(struct vb2_buffer *vb, void *buf_priv)
@@ -431,6 +444,7 @@ const struct vb2_mem_ops vb2_vmalloc_memops = {
 	.put		= vb2_vmalloc_put,
 	.get_userptr	= vb2_vmalloc_get_userptr,
 	.put_userptr	= vb2_vmalloc_put_userptr,
+	.finish         = vb2_vmalloc_finish,
 #ifdef CONFIG_HAS_DMA
 	.get_dmabuf	= vb2_vmalloc_get_dmabuf,
 #endif
