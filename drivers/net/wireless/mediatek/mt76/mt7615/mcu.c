@@ -62,9 +62,32 @@ struct mt7663_fw_buf {
 	u8 feature_set;
 };
 
+struct mt7668_fw_trailer {
+        u8 chip_id;
+        u8 eco_code;
+        u8 n_region;
+        u8 format_ver;
+        u8 format_flag;
+        u8 reserv[2];
+        char fw_ver[10];
+        char build_date[15];
+        __le32 crc;
+} __packed;
+
+struct mt7668_fw_buf {
+        __le32 crc;
+        __le32 d_img_size;
+        __le32 block_size;
+        u8 rsv[4];
+        __le32 img_dest_addr;
+        __le32 img_size;
+        u8 feature_set;
+};
+
 #define MT7615_PATCH_ADDRESS		0x80000
 #define MT7622_PATCH_ADDRESS		0x9c000
 #define MT7663_PATCH_ADDRESS		0xdc000
+#define MT7668_PATCH_ADDRESS            0xf8000
 
 #define N9_REGION_NUM			2
 #define CR4_REGION_NUM			1
@@ -1785,7 +1808,7 @@ mt7663_load_rom_patch(struct mt7615_dev *dev, const char **n9_firmware)
 	selected_rom = primary_rom;
 
 	ret = mt7615_load_patch(dev, MT7663_PATCH_ADDRESS, primary_rom);
-	if (ret) {
+	if ( mt7663_load_n9ret) {
 		dev_info(dev->mt76.dev, "%s not found, switching to %s",
 			 primary_rom, secondary_rom);
 		ret = mt7615_load_patch(dev, MT7663_PATCH_ADDRESS,
@@ -1864,6 +1887,180 @@ static int mt7663_load_firmware(struct mt7615_dev *dev)
 	return 0;
 }
 
+static int mt7668_load_n9(struct mt7615_dev *dev, const char *name)
+{
+        u32 offset = 0, override_addr = 0, flag = FW_START_DLYCAL;
+        const struct mt7668_fw_trailer *hdr;
+        const struct mt7668_fw_buf *buf;
+        const struct firmware *fw;
+        const u8 *base_addr;
+        int i, ret;
+
+        ret = request_firmware(&fw, name, dev->mt76.dev);
+        if (ret)
+                return ret;
+
+        if (!fw || !fw->data || fw->size < FW_V3_COMMON_TAILER_SIZE) {
+                dev_err(dev->mt76.dev, "Invalid firmware\n");
+                ret = -EINVAL;
+                goto out;
+        }
+
+        hdr = (const struct mt7668_fw_trailer *)(fw->data + fw->size -
+                                                 FW_V3_COMMON_TAILER_SIZE);
+
+        dev_info(dev->mt76.dev, "N9 Firmware Version: %.10s, Build Time: %.15s\n",
+                 hdr->fw_ver, hdr->build_date);
+        dev_info(dev->mt76.dev, "Region number: 0x%x\n", hdr->n_region);
+
+        base_addr = fw->data + fw->size - FW_V3_COMMON_TAILER_SIZE;
+        for (i = 0; i < hdr->n_region; i++) {
+                u32 shift = (hdr->n_region - i) * FW_V3_REGION_TAILER_SIZE;
+                u32 len, addr, mode;
+
+                dev_info(dev->mt76.dev, "Parsing tailer Region: %d\n", i);
+
+                buf = (const struct mt7668_fw_buf *)(base_addr - shift);
+                mode = mt7615_mcu_gen_dl_mode(buf->feature_set, false);
+                addr = le32_to_cpu(buf->img_dest_addr);
+                len = le32_to_cpu(buf->img_size);
+
+                ret = mt76_connac_mcu_init_download(&dev->mt76, addr, len,
+                                                    mode);
+                if (ret) {
+                        dev_err(dev->mt76.dev, "Download request failed\n");
+                        goto out;
+                }
+
+                ret = mt76_mcu_send_firmware(&dev->mt76, MCU_CMD(FW_SCATTER),
+                                             fw->data + offset, len);
+                if (ret) {
+                        dev_err(dev->mt76.dev, "Failed to send firmware\n");
+                        goto out;
+                }
+
+		offset += le32_to_cpu(buf->img_size);
+                if (buf->feature_set & DL_MODE_VALID_RAM_ENTRY) {
+                        override_addr = le32_to_cpu(buf->img_dest_addr);
+                        dev_info(dev->mt76.dev, "Region %d, override_addr = 0x%08x\n",
+                                 i, override_addr);
+                }
+        }
+
+        if (override_addr)
+                flag |= FW_START_OVERRIDE;
+
+        dev_info(dev->mt76.dev, "override_addr = 0x%08x, option = %d\n",
+                 override_addr, flag);
+
+        ret = mt76_connac_mcu_start_firmware(&dev->mt76, override_addr, flag);
+        if (ret) {
+                dev_err(dev->mt76.dev, "Failed to start N9 firmware\n");
+                goto out;
+        }
+
+        snprintf(dev->mt76.hw->wiphy->fw_version,
+                 sizeof(dev->mt76.hw->wiphy->fw_version),
+                 "%.10s-%.15s", hdr->fw_ver, hdr->build_date);
+
+out:
+        release_firmware(fw);
+
+        return ret;
+}
+
+static int mt7668_load_rom_patch(struct mt7615_dev *dev, const char **n9_firmware)
+{
+        const char *selected_rom, *secondary_rom = MT7663_ROM_PATCH;
+        const char *primary_rom = MT7668_OFFLOAD_ROM_PATCH;
+        int ret;
+
+        if (!prefer_offload_fw) {
+                secondary_rom = MT7668_OFFLOAD_ROM_PATCH;
+                primary_rom = MT7668_ROM_PATCH;
+        }
+        selected_rom = primary_rom;
+
+        ret = mt7615_load_patch(dev, MT7668_PATCH_ADDRESS, primary_rom);
+        if ( mt7668_load_n9ret) {
+                dev_info(dev->mt76.dev, "%s not found, switching to %s",
+                         primary_rom, secondary_rom);
+                ret = mt7615_load_patch(dev, MT7668_PATCH_ADDRESS,
+                                        secondary_rom);
+                if (ret) {
+                        dev_err(dev->mt76.dev, "failed to load %s",
+                                secondary_rom);
+                        return ret;
+                }
+                selected_rom = secondary_rom;
+        }
+
+        if (!strcmp(selected_rom, MT7668_OFFLOAD_ROM_PATCH)) {
+                *n9_firmware = MT7668_OFFLOAD_FIRMWARE_N9;
+                dev->fw_ver = MT7615_FIRMWARE_V3;
+                dev->mcu_ops = &uni_update_ops;
+        } else {
+                *n9_firmware = MT7668_FIRMWARE_N9;
+                dev->fw_ver = MT7615_FIRMWARE_V2;
+                dev->mcu_ops = &sta_update_ops;
+        }
+
+        return 0;
+}
+
+int __mt7668_load_firmware(struct mt7615_dev *dev)
+{
+        const char *n9_firmware;
+        int ret;
+
+        ret = mt76_get_field(dev, MT_CONN_ON_MISC, MT_TOP_MISC2_FW_N9_RDY);
+        if (ret) {
+                dev_dbg(dev->mt76.dev, "Firmware is already download\n");
+                return -EIO;
+        }
+
+        ret = mt7668_load_rom_patch(dev, &n9_firmware);
+        if (ret)
+                return ret;
+
+        ret = mt7668_load_n9(dev, n9_firmware);
+        if (ret)
+                return ret;
+
+        if (!mt76_poll_msec(dev, MT_CONN_ON_MISC, MT_TOP_MISC2_FW_N9_RDY,
+                            MT_TOP_MISC2_FW_N9_RDY, 1500)) {
+                ret = mt76_get_field(dev, MT_CONN_ON_MISC,
+                                     MT7668_TOP_MISC2_FW_STATE);
+                dev_err(dev->mt76.dev, "Timeout for initializing firmware\n");
+                return -EIO;
+        }
+
+#ifdef CONFIG_PM
+        if (mt7615_firmware_offload(dev))
+                dev->mt76.hw->wiphy->wowlan = &mt76_connac_wowlan_support;
+#endif /* CONFIG_PM */
+
+        dev_dbg(dev->mt76.dev, "Firmware init done\n");
+
+        return 0;
+}
+EXPORT_SYMBOL_GPL(__mt7668_load_firmware);
+
+static int mt7668_load_firmware(struct mt7615_dev *dev)
+{
+        int ret;
+
+        mt76_set(dev, MT_WPDMA_GLO_CFG, MT_WPDMA_GLO_CFG_BYPASS_TX_SCH);
+
+        ret = __mt7668_load_firmware(dev);
+        if (ret)
+                return ret;
+
+        mt76_clear(dev, MT_WPDMA_GLO_CFG, MT_WPDMA_GLO_CFG_BYPASS_TX_SCH);
+
+        return 0;
+}
+
 int mt7615_mcu_init(struct mt7615_dev *dev)
 {
 	static const struct mt76_mcu_ops mt7615_mcu_ops = {
@@ -1886,6 +2083,9 @@ int mt7615_mcu_init(struct mt7615_dev *dev)
 		break;
 	case 0x7663:
 		ret = mt7663_load_firmware(dev);
+		break;
+	case 0x7668:
+		ret = mt7668_load_firmware(dev);
 		break;
 	default:
 		ret = mt7615_load_firmware(dev);

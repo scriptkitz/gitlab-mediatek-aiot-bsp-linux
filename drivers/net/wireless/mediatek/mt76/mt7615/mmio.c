@@ -63,6 +63,33 @@ const u32 mt7663e_reg_map[] = {
 	[MT_EFUSE_ADDR_BASE]	= 0x78011000,
 };
 
+const u32 mt7668e_reg_map[] = {
+        [MT_TOP_CFG_BASE]       = 0x01000,
+        [MT_HW_BASE]            = 0x02000,
+        [MT_DMA_SHDL_BASE]      = 0x06000,
+        [MT_PCIE_REMAP_2]       = 0x0700c,
+        [MT_ARB_BASE]           = 0x20c00,
+        [MT_HIF_BASE]           = 0x04000,
+        [MT_CSR_BASE]           = 0x07000,
+        [MT_PLE_BASE]           = 0x08000,
+        [MT_PSE_BASE]           = 0x0c000,
+        [MT_PP_BASE]            = 0x0e000,
+        [MT_CFG_BASE]           = 0x20000,
+        [MT_AGG_BASE]           = 0x22000,
+        [MT_TMAC_BASE]          = 0x24000,
+        [MT_RMAC_BASE]          = 0x25000,
+        [MT_DMA_BASE]           = 0x27000,
+        [MT_PF_BASE]            = 0x28000,
+        [MT_WTBL_BASE_ON]       = 0x29000,
+        [MT_WTBL_BASE_OFF]      = 0x29800,
+        [MT_LPON_BASE]          = 0x2b000,
+        [MT_MIB_BASE]           = 0x2d000,
+        [MT_WTBL_BASE_ADDR]     = 0x30000,
+        [MT_PCIE_REMAP_BASE2]   = 0x90000,
+        [MT_TOP_MISC_BASE]      = 0xc0000,
+        [MT_EFUSE_ADDR_BASE]    = 0x78011000,
+};
+
 u32 mt7615_reg_map(struct mt7615_dev *dev, u32 addr)
 {
 	u32 base, offset;
@@ -70,6 +97,9 @@ u32 mt7615_reg_map(struct mt7615_dev *dev, u32 addr)
 	if (is_mt7663(&dev->mt76)) {
 		base = addr & MT7663_MCU_PCIE_REMAP_2_BASE;
 		offset = addr & MT7663_MCU_PCIE_REMAP_2_OFFSET;
+	} else if (is_mt7668(&dev->mt76)) {
+		base = addr & MT7668_MCU_PCIE_REMAP_2_BASE;
+		offset = addr & MT7668_MCU_PCIE_REMAP_2_OFFSET;
 	} else {
 		base = addr & MT_MCU_PCIE_REMAP_2_BASE;
 		offset = addr & MT_MCU_PCIE_REMAP_2_OFFSET;

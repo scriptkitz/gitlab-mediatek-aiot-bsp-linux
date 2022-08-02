@@ -200,6 +200,41 @@ static void mt7663_dma_sched_init(struct mt7615_dev *dev)
 	mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_SCHED_SET1), 0xedcba987);
 }
 
+static void mt7668_dma_sched_init(struct mt7615_dev *dev)
+{
+        int i;
+
+        mt76_rmw(dev, MT_DMA_SHDL(MT_DMASHDL_PKT_MAX_SIZE),
+                 MT_DMASHDL_PKT_MAX_SIZE_PLE | MT_DMASHDL_PKT_MAX_SIZE_PSE,
+                 FIELD_PREP(MT_DMASHDL_PKT_MAX_SIZE_PLE, 1) |
+                 FIELD_PREP(MT_DMASHDL_PKT_MAX_SIZE_PSE, 8));
+
+        /* enable refill control group 0, 1, 2, 4, 5 */
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_REFILL), 0xffc80000);
+        /* enable group 0, 1, 2, 4, 5, 15 */
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_OPTIONAL), 0x70068037);
+
+        /* each group min quota must larger then PLE_PKT_MAX_SIZE_NUM */
+        for (i = 0; i < 5; i++)
+                mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_GROUP_QUOTA(i)),
+                        FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MIN, 0x40) |
+                        FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MAX, 0x800));
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_GROUP_QUOTA(5)),
+                FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MIN, 0x40) |
+                FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MAX, 0x40));
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_GROUP_QUOTA(15)),
+                FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MIN, 0x20) |
+                FIELD_PREP(MT_DMASHDL_GROUP_QUOTA_MAX, 0x20));
+
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_Q_MAP(0)), 0x42104210);
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_Q_MAP(1)), 0x42104210);
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_Q_MAP(2)), 0x00050005);
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_Q_MAP(3)), 0);
+        /* ALTX0 and ALTX1 QID mapping to group 5 */
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_SCHED_SET0), 0x6012345f);
+        mt76_wr(dev, MT_DMA_SHDL(MT_DMASHDL_SCHED_SET1), 0xedcba987);
+}
+
 void mt7615_dma_start(struct mt7615_dev *dev)
 {
 	/* start dma engine */
@@ -216,6 +251,9 @@ void mt7615_dma_start(struct mt7615_dev *dev)
 
 		mt76_wr(dev, MT_MCU2HOST_INT_ENABLE, MT7663_MCU_CMD_ERROR_MASK);
 	}
+
+	if (is_mt7668(&dev->mt76))
+                mt7668_dma_sched_init(dev);
 
 }
 
