@@ -38,26 +38,13 @@ static void handle_init_ack_msg(struct vdec_vcu_ipi_init_ack *msg)
 int get_mapped_fd(struct dma_buf *dmabuf)
 {
 	int target_fd;
-	unsigned long rlim_cur;
-	unsigned long irqs;
-	struct task_struct *task = NULL;
-	struct files_struct *f = NULL;
 
 	if (dmabuf == NULL || dmabuf->file == NULL)
 		return 0;
 
-	vcu_get_task(&task, &f);
-
-	if (!lock_task_sighand(task, &irqs))
-		return -EMFILE;
-
-	rlim_cur = task_rlimit(task, RLIMIT_NOFILE);
-	unlock_task_sighand(task, &irqs);
-
-	target_fd = __alloc_fd(f, 0, rlim_cur, O_CLOEXEC);
-
+	target_fd = get_unused_fd_flags(O_CLOEXEC);
 	get_file(dmabuf->file);
-	__fd_install(f, target_fd, dmabuf->file);
+	fd_install(target_fd, dmabuf->file);
 
 	pr_info("get_mapped_fd: %d", target_fd);
 	return target_fd;
