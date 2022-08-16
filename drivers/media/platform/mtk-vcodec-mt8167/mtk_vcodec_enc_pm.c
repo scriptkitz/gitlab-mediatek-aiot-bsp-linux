@@ -16,7 +16,6 @@
 #include <linux/of_address.h>
 #include <linux/of_platform.h>
 #include <linux/pm_runtime.h>
-#include <soc/mediatek/smi.h>
 
 #include "mtk_vcodec_enc_pm.h"
 #include "mtk_vcodec_util.h"
@@ -37,18 +36,6 @@ int mtk_vcodec_init_enc_pm(struct mtk_vcodec_dev *mtkdev)
 	pm->mtkdev = mtkdev;
 	pm->dev = &pdev->dev;
 	dev = &pdev->dev;
-
-	node = of_parse_phandle(dev->of_node, "mediatek,larb", 0);
-	if (!node) {
-		mtk_v4l2_err("no mediatek,larb found");
-		return -1;
-	}
-	pdev = of_find_device_by_node(node);
-	if (!pdev) {
-		mtk_v4l2_err("no mediatek,larb device found");
-		return -1;
-	}
-	pm->larbvenc = &pdev->dev;
 
 	pdev = mtkdev->plat_dev;
 	pm->dev = &pdev->dev;
@@ -78,10 +65,6 @@ void mtk_vcodec_enc_clock_on(struct mtk_vcodec_pm *pm)
 	if (ret)
 		mtk_v4l2_err("%s power domain fail %d", __func__, ret);
 
-	ret = mtk_smi_larb_get(pm->larbvenc);
-	if (ret)
-		mtk_v4l2_err("mtk_smi_larb_get larb3 fail %d", ret);
-
 	ret = clk_prepare_enable(pm->venc_sel);
 	if (ret)
 		mtk_v4l2_err("clk_prepare_enable fail %d", ret);
@@ -90,7 +73,6 @@ void mtk_vcodec_enc_clock_on(struct mtk_vcodec_pm *pm)
 void mtk_vcodec_enc_clock_off(struct mtk_vcodec_pm *pm)
 {
 	clk_disable_unprepare(pm->venc_sel);
-	mtk_smi_larb_put(pm->larbvenc);
 	pm_runtime_put_sync(pm->dev);
 }
 
