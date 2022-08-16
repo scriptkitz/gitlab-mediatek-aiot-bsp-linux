@@ -40,7 +40,7 @@ static struct mtk_video_fmt mtk_video_formats[] = {
 		.num_planes = 2,
 	},
 	{
-		.fourcc = V4L2_PIX_FMT_MT21,
+		.fourcc = V4L2_PIX_FMT_MM21,
 		.type = MTK_FMT_FRAME,
 		.num_planes = 2,
 	},
@@ -708,14 +708,14 @@ static u32 mtk_vdec_get_capture_fourcc(struct mtk_vcodec_ctx *ctx)
 	struct mtk_q_data *src_q_data, *dst_q_data;
 	struct vdec_pic_info *picinfo;
 
-	fourcc = V4L2_PIX_FMT_MT21;
+	fourcc = V4L2_PIX_FMT_MM21;
 	picinfo = &ctx->picinfo;
 	src_q_data = &ctx->q_data[MTK_Q_DATA_SRC];
 	dst_q_data = &ctx->q_data[MTK_Q_DATA_DST];
 	num_planes = dst_q_data->fmt->num_planes;
 
-		fourcc = picinfo->ufo_mode == 0U ?
-			V4L2_PIX_FMT_MT21 : V4L2_PIX_FMT_MT21C;
+	fourcc = picinfo->ufo_mode == 0U ?
+		V4L2_PIX_FMT_MM21 : V4L2_PIX_FMT_MT21C;
 
 	return fourcc;
 }
