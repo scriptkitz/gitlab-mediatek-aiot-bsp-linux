@@ -62,15 +62,17 @@ void *mtk_vcu_get_buffer(struct mtk_vcu_queue *vcu_queue,
 	struct mtk_vcu_mem *vcu_buffer;
 	unsigned int buffers;
 
+	mutex_lock(&vcu_queue->mmap_lock);
+
 	buffers = vcu_queue->num_buffers;
 	if (mem_buff_data->len > DEC_ALLOCATE_MAX_BUFFER_SIZE ||
 		mem_buff_data->len == 0U || buffers >= DEC_MAX_BUFFER) {
 		pr_err("Get buffer fail: buffer len = %llu num_buffers = %d !!\n",
 			mem_buff_data->len, buffers);
+		mutex_unlock(&vcu_queue->mmap_lock);
 		return ERR_PTR(-EINVAL);
 	}
 
-	mutex_lock(&vcu_queue->mmap_lock);
 	vcu_buffer = &vcu_queue->bufs[buffers];
 	vcu_buffer->mem_priv = vcu_queue->mem_ops->alloc(vcu_queue->dev, 0,
 		mem_buff_data->len, 0, 0);
@@ -139,4 +141,3 @@ int mtk_vcu_free_buffer(struct mtk_vcu_queue *vcu_queue,
 
 	return ret;
 }
-
