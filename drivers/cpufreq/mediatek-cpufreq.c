@@ -552,6 +552,7 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 
 	cpumask_copy(policy->cpus, &info->cpus);
 	policy->freq_table = freq_table;
+	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(info->cpu_dev);
 	policy->driver_data = info;
 	policy->clk = info->cpu_clk;
 
@@ -578,6 +579,7 @@ static struct cpufreq_driver mtk_cpufreq_driver = {
 	.get = cpufreq_generic_get,
 	.init = mtk_cpufreq_init,
 	.exit = mtk_cpufreq_exit,
+	.suspend = cpufreq_generic_suspend,
 	.name = "mtk-cpufreq",
 	.attr = cpufreq_generic_attr,
 };
