@@ -552,6 +552,7 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 
 	cpumask_copy(policy->cpus, &info->cpus);
 	policy->freq_table = freq_table;
+	policy->cpuinfo.transition_latency = dev_pm_opp_get_max_transition_latency (info->cpu_dev);
 	policy->driver_data = info;
 	policy->clk = info->cpu_clk;
 
