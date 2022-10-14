@@ -552,7 +552,7 @@ static int mtk_cpufreq_init(struct cpufreq_policy *policy)
 
 	cpumask_copy(policy->cpus, &info->cpus);
 	policy->freq_table = freq_table;
-	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(info->cpu_dev);
+	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(info->cpu_dev) / 1000;
 	policy->driver_data = info;
 	policy->clk = info->cpu_clk;
 
