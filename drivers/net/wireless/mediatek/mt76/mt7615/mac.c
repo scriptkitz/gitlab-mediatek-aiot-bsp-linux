@@ -1778,6 +1778,9 @@ void mt7615_mac_set_scs(struct mt7615_phy *phy, bool enable)
 	if (is_mt7663(&dev->mt76)) {
 		reg = MT7663_WF_PHY_MIN_PRI_PWR(ext_phy);
 		mask = MT_WF_PHY_PD_BLK(0);
+	} else if (is_mt7668(&dev->mt76)) {
+		reg = MT7668_WF_PHY_MIN_PRI_PWR(ext_phy);
+		mask = MT_WF_PHY_PD_BLK(0);
 	} else {
 		reg = MT_WF_PHY_MIN_PRI_PWR(ext_phy);
 		mask = MT_WF_PHY_PD_BLK(ext_phy);

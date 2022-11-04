@@ -16,6 +16,7 @@ static const struct pci_device_id mt7615_pci_device_table[] = {
 	{ PCI_DEVICE(PCI_VENDOR_ID_MEDIATEK, 0x7615) },
 	{ PCI_DEVICE(PCI_VENDOR_ID_MEDIATEK, 0x7663) },
 	{ PCI_DEVICE(PCI_VENDOR_ID_MEDIATEK, 0x7611) },
+	{ PCI_DEVICE(PCI_VENDOR_ID_MEDIATEK, 0x7668) },
 	{ },
 };
 
@@ -45,7 +46,13 @@ static int mt7615_pci_probe(struct pci_dev *pdev,
 
 	mt76_pci_disable_aspm(pdev);
 
-	map = id->device == 0x7663 ? mt7663e_reg_map : mt7615e_reg_map;
+	if (id->device == 0x7663) {
+		map = mt7663e_reg_map;
+	} else if (id->device == 0x7668) {
+		map = mt7663e_reg_map;
+	} else {
+		map = mt7615e_reg_map;
+	}
 	ret = mt7615_mmio_probe(&pdev->dev, pcim_iomap_table(pdev)[0],
 				pdev->irq, map);
 	if (ret)
@@ -200,3 +207,7 @@ MODULE_FIRMWARE(MT7663_OFFLOAD_FIRMWARE_N9);
 MODULE_FIRMWARE(MT7663_OFFLOAD_ROM_PATCH);
 MODULE_FIRMWARE(MT7663_FIRMWARE_N9);
 MODULE_FIRMWARE(MT7663_ROM_PATCH);
+MODULE_FIRMWARE(MT7668_OFFLOAD_FIRMWARE_N9);
+MODULE_FIRMWARE(MT7668_OFFLOAD_ROM_PATCH);
+MODULE_FIRMWARE(MT7668_FIRMWARE_N9);
+MODULE_FIRMWARE(MT7668_ROM_PATCH);

@@ -50,6 +50,11 @@
 #define MT7663_ROM_PATCH		"mediatek/mt7663pr2h_rebb.bin"
 #define MT7663_FIRMWARE_N9		"mediatek/mt7663_n9_rebb.bin"
 
+#define MT7668_OFFLOAD_ROM_PATCH        "mediatek/mt7668pr2h.bin"
+#define MT7668_OFFLOAD_FIRMWARE_N9      "mediatek/mt7668_n9_v3.bin"
+#define MT7668_ROM_PATCH                "mediatek/mt7668pr2h_rebb.bin"
+#define MT7668_FIRMWARE_N9              "mediatek/mt7668_n9_rebb.bin"
+
 #define MT7615_EEPROM_SIZE		1024
 #define MT7615_TOKEN_SIZE		4096
 
@@ -357,6 +362,7 @@ extern struct ieee80211_rate mt7615_rates[12];
 extern const struct ieee80211_ops mt7615_ops;
 extern const u32 mt7615e_reg_map[__MT_BASE_MAX];
 extern const u32 mt7663e_reg_map[__MT_BASE_MAX];
+extern const u32 mt7668e_reg_map[__MT_BASE_MAX];
 extern const u32 mt7663_usb_sdio_reg_map[__MT_BASE_MAX];
 extern struct pci_driver mt7615_pci_driver;
 extern struct platform_driver mt7622_wmac_driver;

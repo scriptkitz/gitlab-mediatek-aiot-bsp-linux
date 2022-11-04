@@ -147,6 +147,10 @@ static void mt7615_eeprom_parse_hw_cap(struct mt7615_dev *dev)
 		max_nss = 2;
 		tx_mask = FIELD_GET(MT_EE_HW_CONF1_TX_MASK,
 				    eeprom[MT7663_EE_HW_CONF1]);
+	} else if (is_mt7668(&dev->mt76) {
+		max_nss = 2;
+		tx_mask = FIELD_GET(MT_EE_HW_CONF1_TX_MASK,
+                                    eeprom[MT7668_EE_HW_CONF1]);
 	} else {
 		u32 val;
 
