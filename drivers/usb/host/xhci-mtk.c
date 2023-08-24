@@ -72,6 +72,11 @@
 #define FRMCNT_LEV1_RANG	(0x12b << 8)
 #define FRMCNT_LEV1_RANG_MASK	GENMASK(19, 8)
 
+#define HSCH_CFG1		0x960
+#define BURST_IN_OFF		BIT(3)	/* disable IN burst capability */
+#define BURST_TD_OFF		BIT(2)	/* disable burst TD capability */
+#define BURST_OUT_OFF		BIT(1)	/* disable OUT burst capability */
+
 #define SS_GEN2_EOF_CFG		0x990
 #define SSG2EOF_OFFSET		0x3c
 
@@ -123,6 +128,35 @@ enum ssusb_uwk_vers {
 	SSUSB_UWK_V1_5,		/* mt8195 IP2 */
 	SSUSB_UWK_V1_6,		/* mt8195 IP3 */
 };
+
+/*
+ * MT8195 has some compatiblity issue on ISOC BURST transfer with some high-end
+ * UVC devices at some high data rate. Hence we introduce 3 flag here to
+ * disable burst transfer for IN, Transfer Descriptor, and OUT transfer
+ * respectively.
+ *
+ * User could disable HOST BURST transfer in device tree if they need to use
+ * these UVC devices.
+ */
+static void xhci_mtk_set_burst_off(struct xhci_hcd_mtk *mtk)
+{
+	struct device *dev = mtk->dev;
+	struct usb_hcd *hcd = mtk->hcd;
+	u32 value;
+
+	if (!of_device_is_compatible(dev->of_node, "mediatek,mt8195-xhci"))
+		return;
+
+	value = readl(hcd->regs + HSCH_CFG1);
+	if (mtk->burst_in_off)
+		value |= BURST_IN_OFF;
+	if (mtk->burst_td_off)
+		value |= BURST_TD_OFF;
+	if (mtk->burst_out_off)
+		value |= BURST_OUT_OFF;
+
+	writel(value, hcd->regs + HSCH_CFG1);
+}
 
 /*
  * MT8195 has 4 controllers, the controller1~3's default SOF/ITP interval
@@ -381,6 +415,22 @@ static int usb_wakeup_of_property_parse(struct xhci_hcd_mtk *mtk,
 	return PTR_ERR_OR_ZERO(mtk->uwk);
 }
 
+static void usb_burst_of_property_parse(struct xhci_hcd_mtk *mtk,
+				struct device_node *dn)
+{
+	/* burst_in_off is an optional flag */
+	mtk->burst_in_off = of_property_read_bool(dn, "burst_in_off");
+
+	/* burst_td_off is an optional flag */
+	mtk->burst_td_off = of_property_read_bool(dn, "burst_td_off");
+
+	/* burst_in_off is an optional flag */
+	mtk->burst_out_off = of_property_read_bool(dn, "burst_out_off");
+
+	dev_info(mtk->dev, "burst_in_off: %d, burst_td_off: %d, burst_out_off: %d\n",
+			mtk->burst_in_off);
+}
+
 static void usb_wakeup_set(struct xhci_hcd_mtk *mtk, bool enable)
 {
 	if (mtk->uwk_en)
@@ -468,6 +518,7 @@ static int xhci_mtk_setup(struct usb_hcd *hcd)
 
 		/* workaround only for mt8195 */
 		xhci_mtk_set_frame_interval(mtk);
+		xhci_mtk_set_burst_off(mtk);
 	}
 
 	ret = xhci_gen_setup(hcd, xhci_mtk_quirks);
@@ -554,6 +605,7 @@ static int xhci_mtk_probe(struct platform_device *pdev)
 			     &mtk->u3p_dis_msk);
 	of_property_read_u32(node, "mediatek,u2p-dis-msk",
 			     &mtk->u2p_dis_msk);
+	usb_burst_of_property_parse(mtk, node);
 
 	ret = usb_wakeup_of_property_parse(mtk, node);
 	if (ret) {

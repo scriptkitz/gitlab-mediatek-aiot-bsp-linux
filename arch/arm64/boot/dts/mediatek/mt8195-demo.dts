@@ -478,6 +478,7 @@
 };
 
 &xhci0 {
+	burst_in_off;
 	status = "okay";
 };
 

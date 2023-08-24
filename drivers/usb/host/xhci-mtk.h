@@ -154,6 +154,10 @@ struct xhci_hcd_mtk {
 	unsigned int has_ippc:1;
 	unsigned int lpm_support:1;
 	unsigned int u2_lpm_disable:1;
+	/* usb disable burst */
+	unsigned int burst_in_off:1;
+	unsigned int burst_td_off:1;
+	unsigned int burst_out_off:1;
 	/* usb remote wakeup */
 	unsigned int uwk_en:1;
 	struct regmap *uwk;
