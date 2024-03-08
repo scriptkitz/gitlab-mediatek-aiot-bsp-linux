@@ -347,6 +347,13 @@
 			#clock-cells = <1>;
 		};
 
+		pericfg: power-controller@10003000 {
+			compatible = "mediatek,mt8365-pericfg", "syscon";
+			reg = <0 0x10003000 0 0x1000>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+		};
+
 		apmixedsys: syscon@1000c000 {
 			compatible = "mediatek,mt8365-apmixedsys", "syscon";
 			reg = <0 0x1000c000 0 0x1000>;
@@ -802,6 +809,8 @@
 					 <&infracfg CLK_IFR_SSUSB_XHCI>;
 				clock-names = "sys_ck", "ref_ck", "mcu_ck",
 					      "dma_ck", "xhci_ck";
+				mediatek,syscon-wakeup = <&pericfg 0x400 0>;
+				wakeup-source;
 				status = "disabled";
 			};
 		};
